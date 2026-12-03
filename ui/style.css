@@ -372,6 +372,26 @@ select { min-width: 220px; cursor: pointer; }
 .chat-list .nm b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-list .nm span { font-size: 12.5px; color: var(--muted); }
 .chat-list .note { padding: var(--s6) var(--s4); text-align: center; color: var(--muted); }
+/* ===== проверка перед зеркалированием ===== */
+.review-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--warn);
+  border-radius: 12px; background: var(--warn-soft); color: var(--ink); font-size: 13.5px; text-align: left; cursor: pointer; }
+.review-bar span { flex: 1; }
+.review-bar b { color: var(--warn); font-weight: 600; }
+.review-bar .ic { color: var(--warn); }
+.tab-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #fff;
+  font: 600 11px/18px var(--font, inherit); font-style: normal; text-align: center; flex: none; }
+.sheet.wide { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); }
+.sheet.wide header p { margin: 4px 0 0; }
+.review-list { list-style: none; margin: 0; padding: 0 var(--s5); overflow: auto; display: grid; gap: var(--s3); }
+.review-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.review-item .rmeta { font-size: 12.5px; color: var(--muted); }
+.review-item .rmeta b { color: var(--ink); font-weight: 600; margin-right: 6px; }
+.review-item textarea { width: 100%; min-height: 64px; resize: vertical; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; background: var(--paper); color: var(--ink); font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.review-item .ract { display: flex; justify-content: flex-end; gap: 8px; }
+.review-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s4) var(--s5); border-top: 1px solid var(--line-2); }
+.review-list .note { padding: var(--s6) var(--s4); text-align: center; color: var(--muted); }
+
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
 

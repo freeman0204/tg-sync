@@ -13,6 +13,7 @@ const media = require("./src/media");
 const preview = require("./src/preview");
 const { Telegram, UserError, friendlyError } = require("./src/tg");
 const vault = require("./src/vault");
+const review = require("./src/review");
 const i18n = require("./ui/i18n");
 const { t } = i18n;
 const { isChatHead, mdFromDate } = require("./src/mdformat");
@@ -64,12 +65,12 @@ function publicCfg() {
     use_gpu: c.use_gpu !== false, whisper_power: c.whisper_power || "max", cpu_threads: require("os").cpus().length,
     frame_interval_sec: c.frame_interval_sec, max_frames: c.max_frames, max_file_mb: c.max_file_mb,
     auto_sync: c.auto_sync, sync_every_min: c.sync_every_min, autostart: c.autostart,
-    minimize_to_tray: c.minimize_to_tray, theme: c.theme, ui_lang: i18n.getLang(), hide_secrets: c.hide_secrets !== false,
+    minimize_to_tray: c.minimize_to_tray, theme: c.theme, ui_lang: i18n.getLang(), review_mode: c.review_mode === true, hide_secrets: c.hide_secrets !== false,
     api_id: c.api_id || "", has_api: !!(c.api_id && sec.api_hash),
     ...chatFields(store.activeChat()),
     chats: store.chats().map((ch) => ({ id: ch.chat_id, name: ch.chat_name, username: ch.chat_username,
       avatar: avatarOf(ch.chat_id), busy: S.busyChat === ch.chat_id, queued: S.queue.includes(ch.chat_id),
-      error: S.errors[ch.chat_id] || null })),
+      error: S.errors[ch.chat_id] || null, pending: review.count(ch.chat_id) })),
   };
 }
 function stats() {
@@ -77,7 +78,7 @@ function stats() {
   const st = ch ? store.loadState(ch.chat_id) : {};
   return { count: st.count || 0, last_sync: st.last_sync || null, busy: S.busy,
     busy_here: !!ch && S.busyChat === ch.chat_id, busy_name: S.busyChat ? (store.getChat(S.busyChat) || {}).chat_name : null,
-    last_try: S.lastTry / 1000, ...(ch ? preview.mediaStats(store.chatCfg(ch.chat_id)) : { files: 0, videos: 0 }) };
+    last_try: S.lastTry / 1000, pending: ch ? review.count(ch.chat_id) : 0, ...(ch ? preview.mediaStats(store.chatCfg(ch.chat_id)) : { files: 0, videos: 0 }) };
 }
 const activePreview = () => { const ch = store.activeChat(); return ch ? preview.readPreview(store.chatCfg(ch.chat_id)) : []; };
 const snapshot = () => ({ cfg: publicCfg(), auth: S.auth, auth_checked: S.authChecked, stats: stats(),
@@ -153,8 +154,9 @@ function startSync(ids) {
         const n = await tg.sync(cfg);
         delete S.errors[id];
         totalNew += n;
-        if (n) parts.push(`${cfg.chat_name}: ${n}`);
-        emit("synced", { n, chat_id: id, name: cfg.chat_name });
+        const toReview = cfg.review_mode === true;
+        if (n) parts.push(toReview ? t("{name}: {n} ждут проверки", { name: cfg.chat_name, n }) : `${cfg.chat_name}: ${n}`);
+        emit("synced", { n, review: toReview, pending: review.count(id), chat_id: id, name: cfg.chat_name });
       } catch (e) {
         const msg = friendlyError(e);
         S.errors[id] = msg;
@@ -459,6 +461,29 @@ const api = {
     if (!p.startsWith(root + path.sep) || !fs.existsSync(p)) throw new UserError(t("Файл не найден."));
     shell.openPath(p); return {};
   },
+  // ---------- проверка перед зеркалированием ----------
+  review_list() {
+    const ch = store.activeChat();
+    if (!ch) return { items: [] };
+    return { items: review.load(ch.chat_id).slice(0, 300), total: review.count(ch.chat_id) };
+  },
+  review_approve(ids, edits) {
+    const ch = store.activeChat();
+    if (!ch) throw new UserError(t("Сначала добавь чат."));
+    if (S.busyChat === ch.chat_id) throw new UserError(t("Этот чат сейчас синхронизируется — подожди минуту."));
+    const cfg = store.chatCfg(ch.chat_id);
+    if (ids === "all") ids = review.load(ch.chat_id).map((x) => x.id);
+    review.approve(cfg, Array.isArray(ids) ? ids : [], edits || {});
+    updateTray();
+    return viewState();
+  },
+  review_skip(ids) {
+    const ch = store.activeChat();
+    if (!ch) throw new UserError(t("Сначала добавь чат."));
+    if (S.busyChat === ch.chat_id) throw new UserError(t("Этот чат сейчас синхронизируется — подожди минуту."));
+    review.skip(store.chatCfg(ch.chat_id), Array.isArray(ids) ? ids : []);
+    return viewState();
+  },
   open_data_dir() { shell.openPath(store.dir()); return {}; },
   open_hidden() {
     if (!fs.existsSync(vault.vaultFile())) throw new UserError(t("Пока ничего не скрыто."));
@@ -472,7 +497,7 @@ const api = {
       transcribe: Boolean, language: (v) => v || null, whisper_model: String, frame_interval_sec: Number,
       max_frames: (v) => Math.round(Number(v)), max_file_mb: (v) => Math.round(Number(v)), auto_sync: Boolean,
       sync_every_min: (v) => Math.round(Number(v)), autostart: Boolean, minimize_to_tray: Boolean, theme: String,
-      hide_secrets: Boolean, use_gpu: Boolean, whisper_power: String, ui_lang: (v) => (v === "en" ? "en" : "ru"),
+      hide_secrets: Boolean, review_mode: Boolean, use_gpu: Boolean, whisper_power: String, ui_lang: (v) => (v === "en" ? "en" : "ru"),
     };
     const next = {};
     for (const [k, v] of Object.entries(patch || {})) {

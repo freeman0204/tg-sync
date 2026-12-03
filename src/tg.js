@@ -11,6 +11,7 @@ const log = require("./log");
 const vault = require("./vault");
 const { t, tl, getLang } = require("../ui/i18n");
 const fmt = require("./mdformat");
+const review = require("./review");
 
 class UserError extends Error {}
 class RetryLater extends Error {}
@@ -341,6 +342,7 @@ class Telegram {
       log.info(t("Собираю chat.md заново: «{name}», с {from}", { name, from: dmyHM(fromDt) }));
       state = { ...sig, last_id: 0, count: 0 };
       cfg = { ...cfg, md_lang: getLang() };
+      review.clear(cfg.chat_id); // старая очередь на проверку относилась к прошлому chat.md
       fs.writeFileSync(chatMd, fmt.header(cfg.md_lang, name, dmyHM(fromDt), cfg.hide_secrets !== false), "utf8");
       save();
     } else {
@@ -381,8 +383,10 @@ class Telegram {
           if (m.id > (state.last_id || 0)) { state.last_id = m.id; }
           continue;
         }
+        // режим проверки: сообщение и вложения ждут в папке программы, в chat.md — только после одобрения
+        const reviewOn = cfg.review_mode === true;
         let block;
-        try { block = await this.render(m, name, outRoot, cfg); }
+        try { block = await this.render(m, name, reviewOn ? review.stagingRoot(cfg.chat_id) : outRoot, cfg); }
         catch (e) {
           if (e instanceof RetryLater || isNet(e)) {
             await this.drop();
@@ -391,9 +395,12 @@ class Telegram {
           }
           throw e;
         }
-        fs.appendFileSync(chatMd, block, "utf8");
+        if (reviewOn) review.add(cfg.chat_id, m.id, block);
+        else {
+          fs.appendFileSync(chatMd, block, "utf8");
+          state.count = (state.count || 0) + 1;
+        }
         state.last_id = m.id;
-        state.count = (state.count || 0) + 1;
         state.last_sync = new Date().toISOString();
         save();
         n++;
@@ -453,7 +460,9 @@ class Telegram {
     }
     if (!fs.existsSync(target)) {
       // уже скачан раньше (другой версией, в другом часовом поясе или под другим именем)? — узнаём по номеру сообщения
-      const found = findExisting(mediaDir, m.id, sizeMb);
+      // в режиме проверки файл мог уже лежать в папке для Claude (одобрен раньше) — не качаем повторно
+      const found = findExisting(mediaDir, m.id, sizeMb)
+        || (cfg.output_dir && path.resolve(outRoot) !== path.resolve(cfg.output_dir) ? findExisting(path.join(cfg.output_dir, "media"), m.id, sizeMb) : null);
       if (found) target = found;
     }
     if (!fs.existsSync(target)) {
@@ -479,7 +488,7 @@ class Telegram {
       fs.renameSync(tmp, target);
     }
     const duration = docDuration(m);
-    const rel = path.relative(outRoot, target).split(path.sep).join("/");
+    const rel = "media/" + path.basename(target);
     const lines = [`📎 ${fmt.kindLabel(L, kind)}${duration ? ` (${media.fmtTs(duration)})` : ""}: \`${rel}\``];
     if (kind === "file") {
       const hidden = vault.cleanFile(target, `#${m.id}`, cfg);
@@ -490,7 +499,7 @@ class Telegram {
       const fr = await media.extractFrames(target, duration, cfg);
       if (fr) {
         const cnt = fs.readdirSync(fr.dir).filter((x) => x.endsWith(".jpg")).length;
-        const relDir = path.relative(outRoot, fr.dir).split(path.sep).join("/");
+        const relDir = "media/" + path.basename(fr.dir);
         lines.push(tl(L, "🖼 Кадры: `{dir}/` ({n} шт., примерно каждые {sec} с)", { dir: relDir, n: cnt, sec: fr.interval.toFixed(1) }));
       }
     }

@@ -92,6 +92,7 @@
               <div class="tprog-bar"><i id="tprogFill"></i></div>
               <div class="tprog-text"><b id="tprogName"></b><span id="tprogPct"></span></div>
             </div>
+            <button class="review-bar" id="reviewBar" hidden><i data-icon="eye"></i><span id="reviewText"></span><b>Проверить</b></button>
           </section>
 
           <dl class="facts">
@@ -198,6 +199,10 @@
         <div class="row">
           <div class="row-text"><b>Скрывать пароли, ключи и номера карт</b><span>Если заказчик пришлёт доступы, в chat.md будет пометка «🔒 скрыто: пароль», а не сам пароль. Работает для сообщений, расшифровок голосовых и текстовых файлов.</span></div>
           <label class="switch"><input type="checkbox" data-set="hide_secrets"><span></span></label>
+        </div>
+        <div class="row">
+          <div class="row-text"><b>Проверять сообщения перед зеркалированием</b><span>Новые сообщения сначала ждут в программе: ты их просматриваешь, правишь или пропускаешь, и только потом они попадают в chat.md. Вложения до проверки лежат в папке программы, а не в папке для Claude.</span></div>
+          <label class="switch"><input type="checkbox" data-set="review_mode"><span></span></label>
         </div>
         <div class="row" data-needs="hide_secrets">
           <div class="row-text"><b>Скрытое</b><span>Оригиналы хранятся только на этом компьютере, в папке программы. Claude их не видит.</span></div>
@@ -338,6 +343,24 @@
     </header>
     <label class="search"><i data-icon="search"></i><input id="chatSearch" placeholder="Имя или @username" autocomplete="off"></label>
     <ul class="chat-list" id="chatList"></ul>
+  </div>
+</div>
+
+<!-- проверка перед зеркалированием -->
+<div class="sheet-back" id="review" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+    <header>
+      <div>
+        <h2 id="reviewTitle">Проверка перед chat.md</h2>
+        <p class="muted small" id="reviewSub">Поправь или удали лишнее прямо в тексте. Claude увидит только то, что ты добавишь.</p>
+      </div>
+      <button class="icon-btn" id="reviewClose" aria-label="Закрыть"><i data-icon="x"></i></button>
+    </header>
+    <ol class="review-list" id="reviewList"></ol>
+    <footer class="review-foot">
+      <span class="muted small" id="reviewCount"></span>
+      <button class="btn primary" id="reviewAll">Добавить все</button>
+    </footer>
   </div>
 </div>
 

@@ -21,6 +21,7 @@ const ICONS = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   clip: '<path d="m20 12-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 18a2 2 0 0 1-3-3l7.5-7.5"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   frames: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18M8 5v14M16 5v14"/>',
 };
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
@@ -191,9 +192,10 @@ const HANDLERS = {
     renderTabs(); renderSync(); renderFacts(); renderPulse(); renderStatus();
     if (preview) renderStream(true);
   },
-  synced({ n, stopped, chat_id }) {
+  synced({ n, stopped, chat_id, review }) {
     S.lastError = null;
-    setLive(chat_id, stopped ? T("Остановлено — продолжу с того же места") : n ? T("Новых сообщений: {n}", { n }) : T("Новых сообщений нет"));
+    setLive(chat_id, stopped ? T("Остановлено — продолжу с того же места") : n ? (review ? T("Новых сообщений: {n} — ждут проверки", { n }) : T("Новых сообщений: {n}", { n })) : T("Новых сообщений нет"));
+    if (n && review && isHere(chat_id) && !$("#review").hidden) openReview();
   },
   sync_error({ error, name, chat_id }) {
     setLive(chat_id, error);
@@ -254,8 +256,9 @@ function renderTabs() {
     const dot = c.busy ? `<i class="tab-dot busy" title="${T("Синхронизирую")}"></i>`
       : c.error ? `<i class="tab-dot bad" title="${esc(c.error)}"></i>`
       : c.queued ? `<i class="tab-dot wait" title="${T("В очереди")}"></i>` : "";
+    const cnt = c.pending ? `<i class="tab-count" title="${T("Ждут проверки")}">${c.pending}</i>` : "";
     return `<div class="tab${c.id === S.cfg.chat_id ? " on" : ""}" data-tab="${c.id}" role="tab" tabindex="0" title="${esc(c.name)}">`
-      + `${avatarHTML(c.name, c.avatar, "xs", c.name)}<span class="tab-name">${esc(c.name)}</span>${dot}`
+      + `${avatarHTML(c.name, c.avatar, "xs", c.name)}<span class="tab-name">${esc(c.name)}</span>${cnt}${dot}`
       + `<button class="tab-x" data-remove="${c.id}" title="${T("Убрать из списка (файлы останутся)")}" aria-label="${T("Убрать чат")}">${icon("x")}</button></div>`;
   }).join("") + `<button class="tab-add" id="addChat" title="${T("Добавить чат")}">${icon("plus")}<span>${T("Чат")}</span></button>`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
@@ -308,6 +311,12 @@ function renderFacts() {
     }
   }
   $("#fNext").textContent = next;
+  renderReviewBar();
+}
+function renderReviewBar() {
+  const n = (S.cfg.chat_id && S.stats.pending) || 0;
+  $("#reviewBar").hidden = !n;
+  if (n) $("#reviewText").textContent = T("Ждут проверки: {n}", { n });
 }
 
 function renderPulse() {
@@ -477,6 +486,34 @@ async function pickChat(id) {
   }
 }
 
+// ---------- проверка перед зеркалированием ----------
+function reviewMeta(head) {
+  const m = /^### #(\d+) · (\S+ \S+) · (.+)$/.exec(head) || [];
+  return `<b>${esc(m[3] || "")}</b>${esc(m[2] || "")} · #${esc(m[1] || "")}`;
+}
+async function openReview() {
+  const r = await call("review_list");
+  if (!r) return;
+  $("#review").hidden = false;
+  const items = r.items || [];
+  $("#reviewList").innerHTML = items.length ? items.map((it) => `
+    <li class="review-item" data-id="${it.id}">
+      <div class="rmeta">${reviewMeta(it.head)}</div>
+      <textarea spellcheck="false" rows="${Math.min(12, Math.max(3, it.body.split("\n").length + 1))}">${esc(it.body)}</textarea>
+      <div class="ract"><button class="btn ghost" data-skip>${T("Пропустить")}</button><button class="btn" data-ok>${T("Добавить")}</button></div>
+    </li>`).join("") : `<li class="note">${T("Всё проверено — новых сообщений нет.")}</li>`;
+  $("#reviewCount").textContent = items.length ? T("Ждут проверки: {n}", { n: r.total }) + (r.total > items.length ? ` · ${T("показаны первые {n}", { n: items.length })}` : "") : "";
+  $("#reviewAll").hidden = !items.length;
+}
+function closeReview() { $("#review").hidden = true; }
+const editsOf = (lis) => Object.fromEntries(lis.map((li) => [li.dataset.id, $("textarea", li).value]));
+async function reviewDo(method, ids, edits) {
+  const r = await call(method, ids, edits);
+  if (!r) return;
+  applyView(r);
+  if (S.stats.pending) openReview(); else { closeReview(); toast(T("Готово — chat.md обновлён"), "ok"); }
+}
+
 // ---------- QR ----------
 function resetQR(note) {
   $("#qrFrame").innerHTML = `<button class="btn primary" id="qrStart">${note ? T("Показать QR-код снова") : T("Показать QR-код")}</button>`;
@@ -542,6 +579,21 @@ function bind() {
     if (b && b.dataset.open) call("open_media", b.dataset.open);
   });
 
+  // проверка перед зеркалированием
+  $("#reviewBar").onclick = openReview;
+  $("#reviewClose").onclick = closeReview;
+  $("#review").addEventListener("click", (e) => {
+    if (e.target.id === "review") { closeReview(); return; }
+    const li = e.target.closest(".review-item");
+    if (!li) return;
+    if (e.target.closest("[data-ok]")) reviewDo("review_approve", [Number(li.dataset.id)], editsOf([li]));
+    else if (e.target.closest("[data-skip]")) reviewDo("review_skip", [Number(li.dataset.id)]);
+  });
+  $("#reviewAll").onclick = () => {
+    const lis = $$("#reviewList .review-item");
+    reviewDo("review_approve", lis.map((li) => Number(li.dataset.id)), editsOf(lis));
+  };
+
   // выбор чата
   $("#sheetClose").onclick = closeSheet;
   $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeSheet(); });
@@ -550,7 +602,7 @@ function bind() {
     if (e.key === "Enter") { const first = $("#chatList button"); if (first) pickChat(first.dataset.chat); }
   });
   $("#chatList").addEventListener("click", (e) => { const b = e.target.closest("[data-chat]"); if (b) pickChat(b.dataset.chat); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#sheet").hidden) closeSheet(); if (!$("#review").hidden) closeReview(); } });
 
   // настройки — сохраняются сразу
   const save = async (patch) => {

@@ -217,6 +217,26 @@
     "оригинал файла": "original file",
     "🔒 Скрыл в файле {file}: {list}": "🔒 Hid in file {file}: {list}",
 
+    // ----- проверка перед зеркалированием -----
+    "Новых сообщений: {n} — ждут проверки": "New messages: {n} — waiting for review",
+    "Ждут проверки": "Waiting for review",
+    "Ждут проверки: {n}": "Waiting for review: {n}",
+    "Пропустить": "Skip",
+    "Добавить": "Add",
+    "Всё проверено — новых сообщений нет.": "All reviewed — no new messages.",
+    "показаны первые {n}": "showing the first {n}",
+    "Готово — chat.md обновлён": "Done — chat.md updated",
+    "{name}: {n} ждут проверки": "{name}: {n} waiting for review",
+    "Этот чат сейчас синхронизируется — подожди минуту.": "This chat is syncing right now — wait a minute.",
+    "«{name}»: добавил в chat.md после проверки: {n}": "“{name}”: added to chat.md after review: {n}",
+    "«{name}»: пропустил при проверке: {n}": "“{name}”: skipped during review: {n}",
+    "Проверить": "Review",
+    "Проверять сообщения перед зеркалированием": "Review messages before mirroring",
+    "Новые сообщения сначала ждут в программе: ты их просматриваешь, правишь или пропускаешь, и только потом они попадают в chat.md. Вложения до проверки лежат в папке программы, а не в папке для Claude.": "New messages wait in the app first: you read, edit or skip them, and only then they go to chat.md. Until approved, attachments stay in the app's folder, not in Claude's folder.",
+    "Проверка перед chat.md": "Review before chat.md",
+    "Поправь или удали лишнее прямо в тексте. Claude увидит только то, что ты добавишь.": "Edit or delete anything right in the text. Claude only sees what you add.",
+    "Добавить все": "Add all",
+
     // ----- разметка окна (index.html) -----
     "Переписка": "Chat",
     "Настройки": "Settings",

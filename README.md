@@ -32,6 +32,7 @@ TG Sync sits in the Windows tray and keeps a plain-Markdown copy of the chats yo
 - **Voice and video, transcribed locally.** Speech is turned into text with [whisper.cpp](https://github.com/ggerganov/whisper.cpp) on your own machine, with GPU acceleration (Vulkan) and automatic CPU fallback. 25 languages to pick from, or auto-detect.
 - **Videos become frames.** ffmpeg pulls a frame every few seconds, so the assistant can actually see what the client is pointing at.
 - **Secrets stay out.** Passwords, API keys, tokens and card numbers are replaced with `🔒 hidden` markers in messages, transcripts and text files. Originals are kept only in the app's private folder.
+- **Optional manual review.** Turn on *Review messages before mirroring* and new messages wait in the app until you read, edit or skip them. Only approved messages and their attachments reach the folder.
 - **Long chats, no re-downloads.** Paged history download, resumable files, and existing media is recognised after a reinstall.
 - **Lives in the tray.** Checks for new messages on a schedule (every minute to every hour), can start with Windows, and shows per-chat progress.
 - **QR login.** Scan the code with Telegram on your phone, no SMS codes needed. 2FA passwords are supported.
@@ -96,17 +97,20 @@ password: [🔒 hidden: password]
 | Video frames | Frame interval in seconds and a per-video cap. |
 | Max file size | Skip attachments above this size. |
 | Hide passwords, keys and card numbers | Redaction on/off, plus a viewer for the hidden originals. |
+| Review messages before mirroring | Off by default. When on, new messages and attachments wait in the app's folder until you approve them; you can edit the text or skip a message entirely. |
 | Background sync | Interval, close-to-tray, start with Windows. |
 | Interface language | English or Russian. New `chat.md` files are written in the same language. |
 | Theme | System, light, dark. |
 
 ## Privacy & security
 
+<p align="center"><img src="docs/screenshots/review.png" alt="Review before chat.md" width="640"></p>
+
 - TG Sync talks to Telegram directly via MTProto ([GramJS](https://github.com/gram-js/gramjs)). There is no server in between and no telemetry.
 - Your `api_hash` and Telegram session are encrypted with Windows DPAPI (Electron `safeStorage`) and stored in `%APPDATA%\TG Sync`. They are never written to the chat folders.
 - Transcription runs on your computer. Audio is never uploaded anywhere.
 - Hidden secrets are stored in `%APPDATA%\TG Sync\hidden.md` and `hidden-files\`, outside the folder you share with the assistant.
-- Redaction is pattern-based. It catches common formats (`password: …`, API keys, JWTs, private keys, card numbers with a Luhn check, secrets in URLs), but it is not a guarantee. Don't share folders with anything you wouldn't want an assistant to read.
+- Redaction is pattern-based. It catches common formats (`password: …`, API keys, JWTs, private keys, card numbers with a Luhn check, secrets in URLs), but it is not a guarantee. For sensitive chats, turn on review mode and approve messages by hand before they reach the folder.
 - Your Telegram account logs in as a normal user session. Use it for your own conversations and respect the people you talk to.
 
 ## Build from source
@@ -147,10 +151,12 @@ src/tg.js            Telegram: QR/code login, chat list, paged history, attachme
 src/media.js         ffmpeg frames, whisper worker manager, model download
 src/whisper-worker.js  transcription in a separate utility process
 src/redact.js        secret detection and masking
+src/review.js        review queue: messages wait for approval before chat.md
+src/mdformat.js      chat.md format in English and Russian
 src/vault.js         storage for hidden originals
 src/store.js         settings, chat tabs, per-chat state, encrypted secrets
 src/preview.js       chat.md preview for the UI
-ui/                  interface (vanilla HTML/CSS/JS)
+ui/                  interface (vanilla HTML/CSS/JS), i18n.js — EN/RU strings
 build/               icon embedding, NSIS installer
 test/                redaction tests
 ```
