@@ -1,0 +1,27 @@
+# Changelog
+
+## 3.3.1 — 2026-12-03
+
+First public release.
+
+- Status, progress and log are shown per chat instead of globally.
+- Transcription progress with percentage and GPU/CPU indicator.
+- GPU transcription (Vulkan) with automatic CPU fallback, plus a "CPU power" setting.
+- Already downloaded media is recognised after a reinstall; no full re-download.
+- Faster "add chat" sheet (removed heavy backdrop blur).
+
+## 3.2
+
+- Chat tabs: several chats, each with its own folder and start date.
+- Paged history download, so very long chats are mirrored completely.
+- Fixed video duration crash ("Right-hand side of 'instanceof' is not callable").
+
+## 3.0
+
+- Rewritten as a native Windows app (Electron) with a one-click installer.
+- Redaction of passwords, API keys, tokens and card numbers.
+- Automatic migration from the earlier Python prototype.
+
+## 2.x
+
+- Python prototype: QR login, voice/video transcription, video frames, tray mode.

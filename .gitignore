@@ -1,0 +1,13 @@
+node_modules/
+dist/
+vendor/
+*.log
+*.part
+.DS_Store
+Thumbs.db
+# never commit personal data
+settings.json
+auth.bin
+states/
+hidden.md
+hidden-files/

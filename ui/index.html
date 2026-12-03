@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ru" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>TG Sync</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+
+  <!-- ===== боковая навигация ===== -->
+  <nav class="rail" aria-label="Разделы">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">TG Sync</span>
+    </div>
+    <button class="nav" data-view="chat"><i data-icon="chat"></i><span>Переписка</span></button>
+    <button class="nav" data-view="settings"><i data-icon="sliders"></i><span>Настройки</span></button>
+    <button class="nav" data-view="account"><i data-icon="user"></i><span>Аккаунт</span><b class="dot" id="navAccountDot" hidden></b></button>
+
+    <div class="rail-foot">
+      <div class="pulse" id="pulse">
+        <span class="pulse-led"></span>
+        <span class="pulse-text" id="pulseText">Запускаюсь…</span>
+      </div>
+      <button class="me" id="meChip" data-view="account" hidden>
+        <span class="avatar sm" id="meAvatar"></span>
+        <span class="me-name" id="meName"></span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="stage">
+
+    <!-- ===== Переписка ===== -->
+    <section class="view" id="view-chat" hidden>
+      <nav class="tabs" id="tabs" aria-label="Чаты"></nav>
+      <header class="chat-head">
+        <button class="who" id="pickChat" title="Добавить или открыть другой чат">
+          <span class="avatar lg" id="chatAvatar"></span>
+          <span class="who-text">
+            <span class="who-name" id="chatName">Чат не выбран</span>
+            <span class="who-sub" id="chatSub">Нажми, чтобы выбрать переписку с заказчиком</span>
+          </span>
+          <i data-icon="chevron" class="who-chev"></i>
+        </button>
+      </header>
+
+      <div class="split">
+        <div class="controls">
+
+          <section class="block">
+            <h2>Читать начиная с</h2>
+            <div class="when">
+              <label class="field">
+                <span class="sr">Дата</span>
+                <input type="date" id="fromDate">
+              </label>
+              <label class="field time">
+                <span class="sr">Время</span>
+                <input type="time" id="fromTime">
+              </label>
+            </div>
+            <div class="chips" id="chips">
+              <button data-days="0">Сегодня</button>
+              <button data-days="1">Вчера</button>
+              <button data-days="3">3 дня</button>
+              <button data-days="7">Неделя</button>
+              <button data-days="30">Месяц</button>
+              <button data-days="all">Весь чат</button>
+            </div>
+            <p class="hint warn" id="periodHint" hidden>При синхронизации chat.md соберётся заново с этой даты. Скачанные видео не будут качаться повторно.</p>
+          </section>
+
+          <section class="block">
+            <h2>Папка для Claude</h2>
+            <div class="path-row">
+              <button class="path" id="openFolder" title="Открыть папку"><i data-icon="folder"></i><span id="dirPath"></span></button>
+              <button class="btn text" id="changeDir">Изменить</button>
+            </div>
+          </section>
+
+          <section class="sync-zone">
+            <button class="btn primary big" id="syncBtn">
+              <i data-icon="sync"></i><span id="syncLabel">Синхронизировать</span>
+            </button>
+            <button class="btn ghost" id="stopBtn" hidden>Остановить</button>
+            <p class="live" id="live" aria-live="polite"></p>
+            <div class="tprog" id="tprog" hidden>
+              <div class="tprog-bar"><i id="tprogFill"></i></div>
+              <div class="tprog-text"><b id="tprogName"></b><span id="tprogPct"></span></div>
+            </div>
+          </section>
+
+          <dl class="facts">
+            <div><dt>Сообщений в chat.md</dt><dd id="fCount">—</dd></div>
+            <div><dt>Файлов скачано</dt><dd id="fFiles">—</dd></div>
+            <div><dt>Последняя проверка</dt><dd id="fLast">—</dd></div>
+            <div><dt>Следующая</dt><dd id="fNext">—</dd></div>
+          </dl>
+
+          <details class="journal" id="journal">
+            <summary>Журнал</summary>
+            <ol id="log"></ol>
+          </details>
+        </div>
+
+        <!-- зеркало: как переписку увидит Claude -->
+        <aside class="mirror" aria-label="Содержимое chat.md">
+          <header class="mirror-head">
+            <div>
+              <div class="mirror-title"><i data-icon="file"></i>chat.md</div>
+              <div class="mirror-sub">Так переписку видит Claude</div>
+            </div>
+            <button class="btn text" id="openMd">Открыть файл</button>
+          </header>
+          <div class="stream" id="stream"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== Настройки ===== -->
+    <section class="view narrow" id="view-settings" hidden>
+      <h1 class="page-title">Настройки</h1>
+      <p class="page-lead">Сохраняются сразу.</p>
+
+      <h2 class="group-title">Голосовые и видео</h2>
+      <div class="rows">
+        <div class="row">
+          <div class="row-text"><b>Расшифровывать речь</b><span>Текст из голосовых и видео попадает прямо в chat.md. Работает на этом компьютере, никуда не отправляется.</span></div>
+          <label class="switch"><input type="checkbox" data-set="transcribe"><span></span></label>
+        </div>
+        <div class="row" data-needs="transcribe">
+          <div class="row-text"><b>Язык речи</b></div>
+          <select data-set="language">
+            <option value="ru">Русский</option>
+            <option value="uk">Украинский</option>
+            <option value="en">Английский</option>
+            <option value="">Определять автоматически</option>
+          </select>
+        </div>
+        <div class="row" data-needs="transcribe">
+          <div class="row-text"><b>Точность распознавания</b><span>Чем точнее, тем дольше и тем больше скачивается в первый раз.</span></div>
+          <div class="seg" data-seg="whisper_model">
+            <button value="base">Быстро</button><button value="small">Оптимально</button><button value="medium">Точно</button>
+          </div>
+        </div>
+        <div class="row" data-needs="transcribe">
+          <div class="row-text"><b>Расшифровывать на видеокарте</b><span>В несколько раз быстрее. Если видеокарта не подойдёт, программа сама перейдёт на процессор.</span></div>
+          <label class="switch"><input type="checkbox" data-set="use_gpu"><span></span></label>
+        </div>
+        <div class="row" data-needs="transcribe">
+          <div class="row-text"><b>Мощность процессора</b><span id="powerHint">Сколько ядер отдавать расшифровке, когда она идёт на процессоре.</span></div>
+          <div class="seg" data-seg="whisper_power">
+            <button value="eco">Экономно</button><button value="normal">Половина</button><button value="max">Максимум</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-text"><b>Кадр из видео</b><span>Как часто брать кадр, чтобы Claude видел, что показывают.</span></div>
+          <div class="num"><input type="number" min="0.5" step="0.5" data-set="frame_interval_sec"><em>сек</em></div>
+        </div>
+        <div class="row">
+          <div class="row-text"><b>Кадров на одно видео, не больше</b></div>
+          <div class="num"><input type="number" min="1" step="1" data-set="max_frames"><em>шт</em></div>
+        </div>
+        <div class="row">
+          <div class="row-text"><b>Не скачивать файлы тяжелее</b></div>
+          <div class="num"><input type="number" min="1" step="10" data-set="max_file_mb"><em>МБ</em></div>
+        </div>
+      </div>
+
+      <h2 class="group-title">Безопасность</h2>
+      <div class="rows">
+        <div class="row">
+          <div class="row-text"><b>Скрывать пароли, ключи и номера карт</b><span>Если заказчик пришлёт доступы, в chat.md будет пометка «🔒 скрыто: пароль», а не сам пароль. Работает для сообщений, расшифровок голосовых и текстовых файлов.</span></div>
+          <label class="switch"><input type="checkbox" data-set="hide_secrets"><span></span></label>
+        </div>
+        <div class="row" data-needs="hide_secrets">
+          <div class="row-text"><b>Скрытое</b><span>Оригиналы хранятся только на этом компьютере, в папке программы. Claude их не видит.</span></div>
+          <button class="btn" id="openHidden">Посмотреть скрытое</button>
+        </div>
+      </div>
+
+      <h2 class="group-title">Работа в фоне</h2>
+      <div class="rows">
+        <div class="row">
+          <div class="row-text"><b>Проверять новые сообщения сами</b></div>
+          <label class="switch"><input type="checkbox" data-set="auto_sync"><span></span></label>
+        </div>
+        <div class="row" data-needs="auto_sync">
+          <div class="row-text"><b>Как часто</b><span>Если заказчик шлёт много видео, лучше 5–10 минут.</span></div>
+          <select data-set="sync_every_min">
+            <option value="1">Каждую минуту</option>
+            <option value="5">Каждые 5 минут</option>
+            <option value="10">Каждые 10 минут</option>
+            <option value="15">Каждые 15 минут</option>
+            <option value="30">Каждые 30 минут</option>
+            <option value="60">Раз в час</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="row-text"><b>При закрытии окна работать у часов</b><span>Иначе крестик полностью закрывает программу.</span></div>
+          <label class="switch"><input type="checkbox" data-set="minimize_to_tray"><span></span></label>
+        </div>
+        <div class="row">
+          <div class="row-text"><b>Запускать вместе с Windows</b><span>Сразу в трей, без окна.</span></div>
+          <label class="switch"><input type="checkbox" data-set="autostart"><span></span></label>
+        </div>
+      </div>
+
+      <h2 class="group-title">Вид</h2>
+      <div class="rows">
+        <div class="row">
+          <div class="row-text"><b>Тема</b></div>
+          <div class="seg" data-seg="theme">
+            <button value="system">Как в Windows</button><button value="light">Светлая</button><button value="dark">Тёмная</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot-links">
+        <span><button class="btn text" id="openLog">Открыть журнал</button><button class="btn text" id="openData">Папка программы</button></span>
+        <span class="muted" id="version"></span>
+      </div>
+    </section>
+
+    <!-- ===== Аккаунт ===== -->
+    <section class="view narrow" id="view-account" hidden>
+      <div id="accLogged" hidden>
+        <h1 class="page-title">Аккаунт</h1>
+        <div class="acc-card">
+          <span class="avatar xl" id="accAvatar"></span>
+          <div>
+            <div class="acc-name" id="accName"></div>
+            <div class="muted">Вход сохранён на этом компьютере. Сеанс виден в Telegram → Настройки → Устройства.</div>
+          </div>
+        </div>
+        <p class="muted small">Программа только читает выбранный чат и ничего не отправляет от твоего имени.</p>
+        <button class="btn danger" id="logoutBtn">Выйти из аккаунта</button>
+      </div>
+
+      <div id="accLogin" hidden>
+        <h1 class="page-title">Вход в Telegram</h1>
+        <p class="page-lead">Один раз на этом компьютере. Программа только читает выбранный чат.</p>
+
+        <details class="keys" id="keysBox">
+          <summary>
+            <span class="step-n" id="keysState">1</span>
+            <span><b>Ключи приложения</b><span class="muted" id="keysSummary">Нужны Telegram, чтобы пустить программу к переписке</span></span>
+          </summary>
+          <div class="keys-body">
+            <ol class="howto">
+              <li>Открой <button class="link" id="openMyTg">my.telegram.org</button> и войди по номеру — код придёт в Telegram.</li>
+              <li>«API development tools» → в App title и Short name впиши любые слова латиницей, Platform — Desktop.</li>
+              <li>Нажми «Create application» и скопируй два поля сюда.</li>
+            </ol>
+            <div class="keys-form">
+              <label class="field"><span>App api_id</span><input id="apiId" inputmode="numeric" autocomplete="off"></label>
+              <label class="field grow"><span>App api_hash</span><input id="apiHash" autocomplete="off" spellcheck="false"></label>
+              <button class="btn primary" id="saveKeys">Сохранить</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="login" id="loginBox">
+          <div class="qr-side">
+            <div class="qr-frame" id="qrFrame">
+              <button class="btn primary" id="qrStart">Показать QR-код</button>
+            </div>
+            <p class="muted small center" id="qrNote">Код обновляется сам примерно раз в 30 секунд</p>
+          </div>
+          <div class="qr-help">
+            <h2><span class="step-n">2</span>Отсканируй телефоном</h2>
+            <ol class="howto">
+              <li>Открой Telegram на телефоне</li>
+              <li>Настройки → Устройства → <b>Подключить устройство</b></li>
+              <li>Наведи камеру на код слева</li>
+            </ol>
+
+            <div class="pw" id="pwBox" hidden>
+              <label class="field"><span>Облачный пароль Telegram</span><input type="password" id="pw" autocomplete="current-password"></label>
+              <button class="btn primary" id="pwBtn">Войти</button>
+            </div>
+
+            <details class="by-phone" id="phoneBox">
+              <summary>Войти по номеру телефона</summary>
+              <div class="phone-form">
+                <label class="field"><span>Номер</span><input id="phone" placeholder="+380 99 123 45 67" inputmode="tel"></label>
+                <button class="btn" id="codeBtn">Получить код</button>
+                <label class="field"><span>Код из чата «Telegram»</span><input id="code" inputmode="numeric" disabled></label>
+                <button class="btn primary" id="codeSignIn" disabled>Войти</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- выбор чата -->
+<div class="sheet-back" id="sheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header>
+      <h2 id="sheetTitle">Чей чат синхронизировать?</h2>
+      <button class="icon-btn" id="sheetClose" aria-label="Закрыть"><i data-icon="x"></i></button>
+    </header>
+    <label class="search"><i data-icon="search"></i><input id="chatSearch" placeholder="Имя или @username" autocomplete="off"></label>
+    <ul class="chat-list" id="chatList"></ul>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="assertive"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
