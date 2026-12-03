@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.1 — 2026-12-04
+
+- Fixed: switching the interface language didn't apply until the app was restarted.
+
 ## 3.4.0 — 2026-12-04
 
 - **Review before mirroring** (off by default): new messages wait in the app until you approve, edit or skip them. Attachments stay outside Claude's folder until approved.

@@ -607,7 +607,7 @@ function bind() {
   // настройки — сохраняются сразу
   const save = async (patch) => {
     const r = await call("save_settings", patch);
-    if (r && "ui_lang" in patch) { location.reload(); return; }
+    if (r && "ui_lang" in patch) return; // окно перезагрузит главный процесс
     if (r) { S.cfg = { ...r.cfg, chat_avatar: S.cfg.chat_avatar }; renderSettings(); renderFacts(); applyTheme(); }
   };
   $$("[data-set]").forEach((el) => el.addEventListener("change", () => {

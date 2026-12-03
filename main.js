@@ -507,7 +507,11 @@ const api = {
       next[k] = val;
     }
     store.saveSettings(next);
-    if ("ui_lang" in next) { i18n.setLang(next.ui_lang); trayKey = ""; updateTray(); }
+    if ("ui_lang" in next) {
+      i18n.setLang(next.ui_lang); trayKey = ""; updateTray();
+      // окно перерисовывается целиком на новом языке (location.reload блокирует will-navigate)
+      if (win) setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 50);
+    }
     if ("autostart" in next) { applyAutostart(next.autostart); trayKey = ""; updateTray(); }
     if ("theme" in next && win) win.setBackgroundColor(themeBg());
     if (next.hide_secrets === true) scrubIfNeeded(true);
