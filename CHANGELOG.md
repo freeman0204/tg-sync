@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.0 — 2026-12-04
+
+- English interface. Pick English or Russian in Settings → Appearance; the first launch follows the Windows language.
+- `chat.md` in English: new chat files are written in the interface language, existing ones keep their language.
+- 25 speech languages for transcription (was 3), plus auto-detect. Auto-detect is the default for new installs outside RU/UA.
+- Passwords in config lines (`DB_PASSWORD=…`, `"password": "…"`) are now labelled "password" instead of "key".
+
 ## 3.3.1 — 2026-12-03
 
 First public release.

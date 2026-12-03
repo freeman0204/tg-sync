@@ -29,12 +29,13 @@ TG Sync sits in the Windows tray and keeps a plain-Markdown copy of the chats yo
 
 - **Pick chats, not your whole account.** Each chat gets its own tab, folder and start date. Sync from "today", "last week" or the very first message.
 - **One readable file per chat.** Everything lands in `chat.md` with message numbers, replies and links to attachments. New messages are appended, nothing is rewritten.
-- **Voice and video, transcribed locally.** Speech is turned into text with [whisper.cpp](https://github.com/ggerganov/whisper.cpp) on your own machine, with GPU acceleration (Vulkan) and automatic CPU fallback. Russian, Ukrainian, English or auto-detect.
+- **Voice and video, transcribed locally.** Speech is turned into text with [whisper.cpp](https://github.com/ggerganov/whisper.cpp) on your own machine, with GPU acceleration (Vulkan) and automatic CPU fallback. 25 languages to pick from, or auto-detect.
 - **Videos become frames.** ffmpeg pulls a frame every few seconds, so the assistant can actually see what the client is pointing at.
 - **Secrets stay out.** Passwords, API keys, tokens and card numbers are replaced with `🔒 hidden` markers in messages, transcripts and text files. Originals are kept only in the app's private folder.
 - **Long chats, no re-downloads.** Paged history download, resumable files, and existing media is recognised after a reinstall.
 - **Lives in the tray.** Checks for new messages on a schedule (every minute to every hour), can start with Windows, and shows per-chat progress.
 - **QR login.** Scan the code with Telegram on your phone, no SMS codes needed. 2FA passwords are supported.
+- **English and Russian.** The interface and `chat.md` come in both languages. The default follows your Windows language.
 
 ## What Claude sees
 
@@ -49,7 +50,7 @@ C:\ClientChat\Acme Store\
 ```
 
 ```markdown
-### #5108 · 02.12.2026 15:32 · Client (Acme Store)
+### #5108 · 02.12.2026 15:32 · Acme Store
 Screen recording
 📎 Video (00:42): `media/2026-12-02_1532_5108_screen-recording.mp4`
 🖼 Frames: `media/2026-12-02_1532_5108_screen-recording_frames/` (17, about every 2.5 s)
@@ -57,13 +58,11 @@ Screen recording
 > [00:00] When I add a hoodie to the cart, the counter in the header doesn't update until I reload the page.
 > [00:09] And on iPhone the checkout button hides behind the Safari bar.
 
-### #5126 · 03.12.2026 10:12 · Client (Acme Store)
+### #5126 · 03.12.2026 10:12 · Acme Store
 WP admin access:
 login: acme-admin
 password: [🔒 hidden: password]
 ```
-
-> The app interface and `chat.md` labels are currently in Russian. The example above is translated for readability.
 
 ## Install
 
@@ -90,7 +89,7 @@ password: [🔒 hidden: password]
 | Setting | What it does |
 |---|---|
 | Transcribe speech | Voice notes and video audio go into `chat.md` as text. Runs offline. |
-| Speech language | Russian, Ukrainian, English or auto-detect. |
+| Speech language | Auto-detect or one of 25 languages (English, Spanish, German, French, Ukrainian, Russian, Japanese, Chinese and more). |
 | Accuracy | Whisper model: *Fast* (base), *Balanced* (small), *Accurate* (medium). Downloaded once on first use. |
 | Use GPU | Vulkan build of whisper.cpp; falls back to CPU if the GPU isn't supported. |
 | CPU power | How many cores to use for CPU transcription: eco, half, max. |
@@ -98,6 +97,7 @@ password: [🔒 hidden: password]
 | Max file size | Skip attachments above this size. |
 | Hide passwords, keys and card numbers | Redaction on/off, plus a viewer for the hidden originals. |
 | Background sync | Interval, close-to-tray, start with Windows. |
+| Interface language | English or Russian. New `chat.md` files are written in the same language. |
 | Theme | System, light, dark. |
 
 ## Privacy & security

@@ -52,19 +52,22 @@ function luhn(num) {
 
 const CONF_KEY = "[A-Z0-9_]*(?:PASS(?:WORD)?|PASSWD|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|AUTH_KEY|SALT|ACCESS_KEY|CLIENT_SECRET)[A-Z0-9_]*";
 
+// DB_PASSWORD=… → «пароль», API_KEY=… → «ключ»
+const confLabel = (name) => (/pass|pwd|парол/i.test(name) ? "пароль" : "ключ");
+
 function redactLine(line, found) {
   let out = line;
 
   // 0) конфиги: .env (DB_PASSWORD=…), wp-config.php (define('DB_PASSWORD','…')), JSON ("password": "…")
   out = out.replace(new RegExp(`(define\\(\\s*['"]${CONF_KEY}['"]\\s*,\\s*['"])([^'"]{4,})(['"])`, "gi"),
-    (m, a, v, c) => { found.push("пароль/ключ из конфига"); return a + tag("ключ") + c; });
+    (m, a, v, c) => { found.push(confLabel(a)); return a + tag(confLabel(a)) + c; });
   out = out.replace(new RegExp(`^(\\s*(?:export\\s+)?${CONF_KEY}\\s*[=:]\\s*)(["']?)([^"'\\s][^"']*?)\\2(\\s+#.*)?$`, "i"),
     (m, a, q, v, tail = "") => {
       if (v.length < 4 || /^(null|none|false|true|changeme|your[_-].*|xxx+|\*+|<.*>|\$\{.*\})$/i.test(v.trim())) return m;
-      found.push("пароль/ключ из конфига"); return a + q + tag("ключ") + q + tail;
+      found.push(confLabel(a)); return a + q + tag(confLabel(a)) + q + tail;
     });
   out = out.replace(/("[\w-]*(?:pass(?:word)?|passwd|pwd|secret|token|api[_-]?key|private[_-]?key)[\w-]*"\s*:\s*")([^"]{4,})(")/gi,
-    (m, a, v, c) => { found.push("пароль/ключ"); return a + tag("ключ") + c; });
+    (m, a, v, c) => { found.push(confLabel(a)); return a + tag(confLabel(a)) + c; });
 
   // 1) логин/пароль: admin / Qwe123  → скрываем всё, кроме первого значения
   out = out.replace(new RegExp(`((?:логин|login|user(?:name)?|email|почта)\\s*[/|]\\s*(?:${PW_WORDS})\\s*[:=—–-]?\\s*)(\\S+)(\\s*[/|:]\\s*|\\s+)(\\S+)`, "giu"),
@@ -173,4 +176,23 @@ function redact(text) {
 // Текстовые файлы, которые имеет смысл проверять (доступы часто шлют в .txt/.env)
 const TEXT_EXT = /\.(txt|env|json|ya?ml|ini|conf|cfg|csv|md|xml|log|sql|php|js|ts|py|sh|htaccess)$/i;
 
-module.exports = { redact, TEXT_EXT, tag };
+// Английский chat.md: те же правила, пометки по-английски.
+const EN_LABELS = {
+  "приватный ключ": "private key", "токен бота Telegram": "Telegram bot token", "API-ключ OpenAI/Anthropic": "OpenAI/Anthropic API key",
+  "ключ Stripe": "Stripe key", "ключ WooCommerce": "WooCommerce key", "токен Shopify": "Shopify token", "токен GitHub": "GitHub token",
+  "токен Slack": "Slack token", "ключ AWS": "AWS key", "ключ Google": "Google key", "токен Google": "Google token",
+  "ключ SendGrid": "SendGrid key", "ключ Mailchimp": "Mailchimp key", "токен": "token", "ключ": "key", "пароль": "password",
+  "PIN-код": "PIN", "пароль приложения": "app password", "пароль/ключ из конфига": "password/key from config",
+  "пароль/ключ": "password/key", "пароль в ссылке": "password in URL", "ключ в ссылке": "key in URL", "номер карты": "card number",
+};
+const enLabel = (l) => EN_LABELS[l] || l.replace(/^номер карты/, "card number");
+function redactLang(text, lang) {
+  const r = redact(text);
+  if (lang !== "en" || !r.found.length) return r;
+  return {
+    text: r.text.replace(/\[🔒 скрыто: ([^\]]+)\]/g, (_, l) => `[🔒 hidden: ${enLabel(l)}]`),
+    found: r.found.map(enLabel),
+  };
+}
+
+module.exports = { redact, redactLang, TEXT_EXT, tag };

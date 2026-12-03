@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { app, safeStorage } = require("electron");
 const log = require("./log");
+const { t } = require("../ui/i18n");
 
 const DEFAULTS = {
   api_id: null,
@@ -13,7 +14,6 @@ const DEFAULTS = {
   from: null,
   output_dir: "C:\\ClientChat",
   transcribe: true,
-  language: "ru",
   whisper_model: "small",
   use_gpu: true,
   whisper_power: "max",
@@ -178,10 +178,10 @@ async function migrateFromPython() {
       fs.mkdirSync(file("avatars"), { recursive: true });
       for (const f of fs.readdirSync(av)) fs.copyFileSync(path.join(av, f), path.join(file("avatars"), f));
     }
-    log.info("Перенёс настройки, вход и чат из прошлой версии");
+    log.info(t("Перенёс настройки, вход и чат из прошлой версии"));
     return true;
   } catch (e) {
-    log.error("Не удалось перенести данные прошлой версии: " + e.message);
+    log.error(t("Не удалось перенести данные прошлой версии: ") + e.message);
     return false;
   }
 }

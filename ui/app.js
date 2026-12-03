@@ -34,22 +34,19 @@ const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const ALL_DATE = "2013-08-01"; // «Весь чат»: раньше Telegram не было
 const chipDate = (days) => (days === "all" ? ALL_DATE : ymd(new Date(Date.now() - Number(days) * 864e5)));
-const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-
-function plural(n, one, few, many) {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-}
+const { t: T, pl, getLang } = window.I18N;
+const MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const month = (i) => (getLang() === "en" ? MONTHS_EN : MONTHS_RU)[i];
 function ago(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
   const s = Math.round((Date.now() - d) / 1000);
-  if (s < 45) return "только что";
-  if (s < 3600) { const m = Math.round(s / 60); return `${m} ${plural(m, "минуту", "минуты", "минут")} назад`; }
+  if (s < 45) return T("только что");
+  if (s < 3600) { const m = Math.round(s / 60); return `${m} ${pl(m, ["минуту", "минуты", "минут"], ["minute", "minutes"])} ${T("назад")}`; }
   const today = ymd(new Date()) === ymd(d);
-  return today ? `сегодня в ${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getDate()} ${MONTHS[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return today ? T("сегодня в {t}", { t: hm }) : `${d.getDate()} ${month(d.getMonth())}, ${hm}`;
 }
 function hueOf(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.codePointAt(0)) % 360; return h; }
 function initials(name) {
@@ -65,6 +62,24 @@ function setAvatar(el, name, src, key) {
   el.style.setProperty("--h", hueOf(key ?? name));
   el.classList.toggle("empty", !name);
   el.innerHTML = src ? `<img src="${src}" alt="">` : esc(name ? initials(name) : "?");
+}
+
+// статичный текст страницы: русский в разметке — ключ словаря
+function translateDOM(root = document.body) {
+  if (getLang() === "ru") return;
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement.closest("script,style,[data-notr]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const s = n.nodeValue, k = s.trim();
+    if (!k) continue;
+    const v = T(k);
+    if (v !== k) n.nodeValue = s.slice(0, s.indexOf(k)) + v + s.slice(s.indexOf(k) + k.length);
+  }
+  for (const a of ["title", "placeholder", "aria-label"]) {
+    $$(`[${a}]`, root).forEach((el) => { const v = T(el.getAttribute(a)); el.setAttribute(a, v); });
+  }
+  document.documentElement.lang = getLang();
 }
 
 function toast(text, kind = "") {
@@ -107,13 +122,13 @@ function setLive(id, text) {
 function renderStatus() {
   const s = S.cfg.chat_id ? st(S.cfg.chat_id) : { live: "", tprog: null };
   let live = s.live;
-  if (!live && S.busy && !S.stats.busy_here && S.stats.busy_name) live = `Сейчас синхронизируется «${S.stats.busy_name}»`;
+  if (!live && S.busy && !S.stats.busy_here && S.stats.busy_name) live = T("Сейчас синхронизируется «{name}»", { name: S.stats.busy_name });
   $("#live").textContent = live || "";
   const p = s.tprog, box = $("#tprog");
   box.hidden = !p;
   if (!p) return;
-  $("#tprogName").textContent = `🗣 Расшифровываю ${p.name}${p.secs ? ` (${Math.floor(p.secs / 60)}:${String(Math.floor(p.secs % 60)).padStart(2, "0")})` : ""}`;
-  $("#tprogPct").textContent = p.done ? (p.error ? "не получилось" : "готово") : `${p.pct}% · ${p.gpu ? "видеокарта" : "процессор"}`;
+  $("#tprogName").textContent = `🗣 ${T("Расшифровываю")} ${p.name}${p.secs ? ` (${Math.floor(p.secs / 60)}:${String(Math.floor(p.secs % 60)).padStart(2, "0")})` : ""}`;
+  $("#tprogPct").textContent = p.done ? (p.error ? T("не получилось") : T("готово")) : `${p.pct}% · ${p.gpu ? T("видеокарта") : T("процессор")}`;
   $("#tprogFill").style.width = `${p.done && !p.error ? 100 : p.pct || 0}%`;
 }
 function logLi(it) {
@@ -152,9 +167,9 @@ const HANDLERS = {
     if (p.done) s.timer = setTimeout(() => { s.tprog = null; if (isHere(id)) renderStatus(); }, 1500);
     if (isHere(id)) renderStatus();
   },
-  gpu_off() { toast("Видеокарта для расшифровки не подошла — расшифровываю на процессоре."); },
+  gpu_off() { toast(T("Видеокарта для расшифровки не подошла — расшифровываю на процессоре.")); },
   model({ pct, chat_id }) {
-    setLive(chat_id, pct >= 100 ? "Модель распознавания речи готова" : `Скачиваю модель распознавания речи (один раз): ${pct}%`);
+    setLive(chat_id, pct >= 100 ? T("Модель распознавания речи готова") : T("Скачиваю модель распознавания речи (один раз): {pct}%", { pct }));
   },
   auth({ auth, cfg }) {
     S.auth = auth; S.auth_checked = true;
@@ -162,7 +177,7 @@ const HANDLERS = {
     renderAll();
     if (!auth) { go("account"); return; }
     if (S.view === "account") {
-      toast("Вход выполнен", "ok");
+      toast(T("Вход выполнен"), "ok");
       go("chat");
     }
     if (!S.cfg.chat_id) openSheet();
@@ -172,13 +187,13 @@ const HANDLERS = {
     if (cfg) S.cfg = { ...cfg, chat_avatar: cfg.chat_avatar || S.cfg.chat_avatar };
     if (stats) S.stats = stats;
     if (preview) S.preview = preview;
-    if (busy && chat_id) st(chat_id).live = "Подключаюсь…";
+    if (busy && chat_id) st(chat_id).live = T("Подключаюсь…");
     renderTabs(); renderSync(); renderFacts(); renderPulse(); renderStatus();
     if (preview) renderStream(true);
   },
   synced({ n, stopped, chat_id }) {
     S.lastError = null;
-    setLive(chat_id, stopped ? "Остановлено — продолжу с того же места" : n ? `Новых сообщений: ${n}` : "Новых сообщений нет");
+    setLive(chat_id, stopped ? T("Остановлено — продолжу с того же места") : n ? T("Новых сообщений: {n}", { n }) : T("Новых сообщений нет"));
   },
   sync_error({ error, name, chat_id }) {
     setLive(chat_id, error);
@@ -191,7 +206,7 @@ const HANDLERS = {
   },
   qr_done({ result, error }) {
     S.qrRunning = false;
-    if (result === "password") { $("#pwBox").hidden = false; $("#pw").focus(); resetQR("Телефон подтвердил вход. Осталось ввести облачный пароль."); }
+    if (result === "password") { $("#pwBox").hidden = false; $("#pw").focus(); resetQR(T("Телефон подтвердил вход. Осталось ввести облачный пароль.")); }
     else if (result === "error") { resetQR(error); toast(error, "bad"); }
     else if (result === "cancel") resetQR();
   },
@@ -225,10 +240,10 @@ function applyTheme() {
 function renderHead() {
   const c = S.cfg;
   setAvatar($("#chatAvatar"), c.chat_name, c.chat_avatar, c.chat_name);
-  $("#chatName").textContent = c.chat_name || "Добавить чат";
+  $("#chatName").textContent = c.chat_name || T("Добавить чат");
   $("#chatSub").textContent = c.chat_id
-    ? [c.chat_username ? "@" + c.chat_username : null, "у чата своя папка и дата"].filter(Boolean).join(" · ")
-    : "Выбери переписку с заказчиком — её и будет читать Claude";
+    ? [c.chat_username ? "@" + c.chat_username : null, T("у чата своя папка и дата")].filter(Boolean).join(" · ")
+    : T("Выбери переписку с заказчиком — её и будет читать Claude");
 }
 
 // вкладки чатов
@@ -236,13 +251,13 @@ function renderTabs() {
   const list = S.cfg.chats || [];
   const box = $("#tabs");
   const html = list.map((c) => {
-    const dot = c.busy ? '<i class="tab-dot busy" title="Синхронизирую"></i>'
+    const dot = c.busy ? `<i class="tab-dot busy" title="${T("Синхронизирую")}"></i>`
       : c.error ? `<i class="tab-dot bad" title="${esc(c.error)}"></i>`
-      : c.queued ? '<i class="tab-dot wait" title="В очереди"></i>' : "";
+      : c.queued ? `<i class="tab-dot wait" title="${T("В очереди")}"></i>` : "";
     return `<div class="tab${c.id === S.cfg.chat_id ? " on" : ""}" data-tab="${c.id}" role="tab" tabindex="0" title="${esc(c.name)}">`
       + `${avatarHTML(c.name, c.avatar, "xs", c.name)}<span class="tab-name">${esc(c.name)}</span>${dot}`
-      + `<button class="tab-x" data-remove="${c.id}" title="Убрать из списка (файлы останутся)" aria-label="Убрать чат">${icon("x")}</button></div>`;
-  }).join("") + `<button class="tab-add" id="addChat" title="Добавить чат">${icon("plus")}<span>Чат</span></button>`;
+      + `<button class="tab-x" data-remove="${c.id}" title="${T("Убрать из списка (файлы останутся)")}" aria-label="${T("Убрать чат")}">${icon("x")}</button></div>`;
+  }).join("") + `<button class="tab-add" id="addChat" title="${T("Добавить чат")}">${icon("plus")}<span>${T("Чат")}</span></button>`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 function applyView(r) {
@@ -273,7 +288,7 @@ function renderSync() {
   const here = S.busy && S.stats.busy_here;
   const queued = ((S.cfg.chats || []).find((c) => c.id === S.cfg.chat_id) || {}).queued;
   $("#syncBtn").disabled = here || queued;
-  $("#syncLabel").textContent = here ? "Синхронизирую…" : queued ? "В очереди…" : "Синхронизировать";
+  $("#syncLabel").textContent = here ? T("Синхронизирую…") : queued ? T("В очереди…") : T("Синхронизировать");
   zone.classList.toggle("busy", here);
   $("#stopBtn").hidden = !here;
 }
@@ -281,15 +296,15 @@ function renderSync() {
 function renderFacts() {
   const st = S.stats || {};
   $("#fCount").textContent = S.cfg.chat_id ? (st.count ?? 0) : "—";
-  $("#fFiles").textContent = st.files ? `${st.files}${st.videos ? ` · ${st.videos} видео` : ""}` : (S.cfg.chat_id ? "0" : "—");
+  $("#fFiles").textContent = st.files ? `${st.files}${st.videos ? ` · ${st.videos} ${T("видео")}` : ""}` : (S.cfg.chat_id ? "0" : "—");
   $("#fLast").textContent = st.last_sync ? ago(st.last_sync) : "—";
-  let next = "выключено";
+  let next = T("выключено");
   if (S.cfg.auto_sync) {
-    if (S.busy) next = "идёт сейчас";
-    else if (!st.last_try) next = `каждые ${S.cfg.sync_every_min} мин`;
+    if (S.busy) next = T("идёт сейчас");
+    else if (!st.last_try) next = T("каждые {n} мин", { n: S.cfg.sync_every_min });
     else {
       const left = Math.max(0, Math.round((st.last_try * 1000 + S.cfg.sync_every_min * 60e3 - Date.now()) / 60e3));
-      next = left <= 0 ? "сейчас" : `через ${left} мин`;
+      next = left <= 0 ? T("сейчас") : T("через {n} мин", { n: left });
     }
   }
   $("#fNext").textContent = next;
@@ -297,13 +312,13 @@ function renderFacts() {
 
 function renderPulse() {
   const p = $("#pulse");
-  let state = "idle", text = "Запускаюсь…";
+  let state = "idle", text = T("Запускаюсь…");
   if (!S.auth_checked) { state = "idle"; }
-  else if (!S.auth) { state = "warn"; text = "Нужен вход в Telegram"; }
-  else if (!S.cfg.chat_id) { state = "warn"; text = "Добавь чат"; }
-  else if (S.busy) { state = "busy"; text = S.stats.busy_name ? `Синхронизирую «${S.stats.busy_name}»` : "Синхронизирую"; }
-  else if (S.lastError) { state = "bad"; text = "Ошибка — см. журнал"; }
-  else { state = "ok"; text = S.stats.last_sync ? `Синхронизировано ${ago(S.stats.last_sync)}` : "Готово к работе"; }
+  else if (!S.auth) { state = "warn"; text = T("Нужен вход в Telegram"); }
+  else if (!S.cfg.chat_id) { state = "warn"; text = T("Добавь чат"); }
+  else if (S.busy) { state = "busy"; text = S.stats.busy_name ? T("Синхронизирую «{name}»", { name: S.stats.busy_name }) : T("Синхронизирую"); }
+  else if (S.lastError) { state = "bad"; text = T("Ошибка — см. журнал"); }
+  else { state = "ok"; text = S.stats.last_sync ? T("Синхронизировано {ago}", { ago: ago(S.stats.last_sync) }) : T("Готово к работе"); }
   p.dataset.state = state;
   $("#pulseText").textContent = text;
   $("#navAccountDot").hidden = !(S.auth_checked && !S.auth);
@@ -322,24 +337,24 @@ function dayLabel(dmy) {
   const [d, m, y] = dmy.split(".").map(Number);
   const date = new Date(y, m - 1, d);
   const today = new Date(); const yest = new Date(Date.now() - 864e5);
-  if (ymd(date) === ymd(today)) return "Сегодня";
-  if (ymd(date) === ymd(yest)) return "Вчера";
-  return `${d} ${MONTHS[m - 1]}${y !== today.getFullYear() ? " " + y : ""}`;
+  if (ymd(date) === ymd(today)) return T("Сегодня");
+  if (ymd(date) === ymd(yest)) return T("Вчера");
+  return `${d} ${month(m - 1)}${y !== today.getFullYear() ? " " + y : ""}`;
 }
 
 // «[🔒 скрыто: пароль]» → аккуратная плашка
-const secretPills = (html) => html.replace(/\[🔒 скрыто: ([^\]]+)\]/g, (_, what) => `<span class="secret" title="Скрыто от Claude. Оригинал — в Настройки → Скрытое">${icon("lock")}${what}</span>`);
+const secretPills = (html) => html.replace(/\[🔒 (?:скрыто|hidden): ([^\]]+)\]/g, (_, what) => `<span class="secret" title="${T("Скрыто от Claude. Оригинал — в Настройки → Скрытое")}">${icon("lock")}${what}</span>`);
 
 function mediaHTML(m) {
-  const isVideo = /^(Видео|Кружок)/.test(m.label);
-  const isAudio = /^(Голосовое|Аудио)/.test(m.label);
+  const isVideo = /^(Видео|Кружок|Video)/.test(m.label);
+  const isAudio = /^(Голосовое|Аудио|Voice|Audio)/.test(m.label);
   const dur = (m.label.match(/\((\d\d:\d\d)\)/) || [])[1];
   let html = "";
   if (m.thumb) {
     const badge = isVideo
-      ? `${icon("play")}${dur || "видео"}${m.frames ? ` · ${m.frames} ${plural(m.frames, "кадр", "кадра", "кадров")}` : ""}`
-      : `${icon("image")}фото`;
-    html += `<button class="att-media" data-open="${esc(m.path || "")}" title="Открыть файл"><img src="${m.thumb}" alt=""><span class="att-badge">${badge}</span></button>`;
+      ? `${icon("play")}${dur || T("видео")}${m.frames ? ` · ${m.frames} ${pl(m.frames, ["кадр", "кадра", "кадров"], ["frame", "frames"])}` : ""}`
+      : `${icon("image")}${T("фото")}`;
+    html += `<button class="att-media" data-open="${esc(m.path || "")}" title="${T("Открыть файл")}"><img src="${m.thumb}" alt=""><span class="att-badge">${badge}</span></button>`;
   } else {
     const ic = isAudio ? "mic" : isVideo ? "frames" : "clip";
     const name = m.path ? m.path.split("/").pop().replace(/^\d{4}-\d\d-\d\d_\d{4}_\d+_/, "") : "";
@@ -353,10 +368,10 @@ function renderStream(animate = false) {
   const box = $("#stream");
   const list = S.preview || [];
   if (!S.cfg.chat_id || !list.length) {
-    const title = !S.auth ? "Сначала войди в Telegram" : !S.cfg.chat_id ? "Чатов пока нет" : "Здесь появится переписка";
-    const text = !S.auth ? "Раздел «Аккаунт» — это займёт минуту."
-      : !S.cfg.chat_id ? "Добавь переписку с заказчиком кнопкой «+ Чат» сверху. Чатов может быть сколько угодно — у каждого своя папка."
-      : "Нажми «Синхронизировать». Сообщения, фото, кадры из видео и расшифровки голосовых будут видны здесь и в chat.md.";
+    const title = !S.auth ? T("Сначала войди в Telegram") : !S.cfg.chat_id ? T("Чатов пока нет") : T("Здесь появится переписка");
+    const text = !S.auth ? T("Раздел «Аккаунт» — это займёт минуту.")
+      : !S.cfg.chat_id ? T("Добавь переписку с заказчиком кнопкой «+ Чат» сверху. Чатов может быть сколько угодно — у каждого своя папка.")
+      : T("Нажми «Синхронизировать». Сообщения, фото, кадры из видео и расшифровки голосовых будут видны здесь и в chat.md.");
     box.innerHTML = `<div class="empty"><div class="empty-art"><span></span><span></span><span></span></div><b>${title}</b>${text}</div>`;
     S.lastIds = new Set();
     return;
@@ -365,8 +380,8 @@ function renderStream(animate = false) {
   for (const m of list) {
     if (m.date !== lastDay) { html += `<div class="day">${dayLabel(m.date)}</div>`; lastDay = m.date; }
     const fresh = animate && S.lastIds.size && !S.lastIds.has(m.id);
-    const author = m.out ? "Я" : m.author.replace(/^Заказчик \((.+)\)$/, "$1");
-    const tags = [m.fwd ? "Переслано" : null, m.reply ? `В ответ на #${m.reply}` : null].filter(Boolean).join(" · ");
+    const author = m.out ? T("Я") : m.author.replace(/^Заказчик \((.+)\)$/, "$1");
+    const tags = [m.fwd ? T("Переслано") : null, m.reply ? T("В ответ на #{id}", { id: m.reply }) : null].filter(Boolean).join(" · ");
     html += `<div class="msg ${m.out ? "out" : "in"}${fresh ? " fresh" : ""}">`;
     html += `<div class="meta"><b>${esc(author)}</b>${m.time} · #${m.id}</div>`;
     if (m.text || tags) html += `<div class="bubble">${tags ? `<span class="tag">${esc(tags)}</span>` : ""}${secretPills(esc(m.text))}</div>`;
@@ -394,7 +409,7 @@ function renderSettings() {
   $$("[data-needs]").forEach((row) => row.classList.toggle("off", !c[row.dataset.needs]));
   if (c.cpu_threads) {
     const n = c.cpu_threads, t = { eco: Math.max(2, Math.floor(n / 4)), normal: Math.max(2, Math.floor(n / 2)), max: Math.max(2, n) }[c.whisper_power || "max"];
-    $("#powerHint").textContent = `Сколько ядер отдавать расшифровке на процессоре. Сейчас: ${t} из ${n}.`;
+    $("#powerHint").textContent = T("Сколько ядер отдавать расшифровке на процессоре. Сейчас: {t} из {n}.", { t, n });
   }
 }
 
@@ -412,7 +427,7 @@ function renderAccount() {
   $("#keysBox").open = !has;
   $("#keysState").textContent = has ? "✓" : "1";
   $("#keysState").classList.toggle("done", has);
-  $("#keysSummary").textContent = has ? `api_id ${S.cfg.api_id} — сохранено` : "Нужны Telegram, чтобы пустить программу к переписке";
+  $("#keysSummary").textContent = has ? T("api_id {id} — сохранено", { id: S.cfg.api_id }) : T("Нужны Telegram, чтобы пустить программу к переписке");
   if (document.activeElement !== $("#apiId")) $("#apiId").value = S.cfg.api_id || "";
   $("#loginBox").classList.toggle("locked", !has);
 }
@@ -427,12 +442,12 @@ function renderAll() {
 
 // ---------- выбор чата ----------
 async function openSheet() {
-  if (!S.auth) { go("account"); toast("Сначала войди в Telegram"); return; }
+  if (!S.auth) { go("account"); toast(T("Сначала войди в Telegram")); return; }
   $("#sheet").hidden = false;
   $("#chatSearch").value = "";
   $("#chatSearch").focus();
   if (!S.chats.length) {
-    $("#chatList").innerHTML = `<li class="note">Загружаю чаты…</li>`;
+    $("#chatList").innerHTML = `<li class="note">${T("Загружаю чаты…")}</li>`;
     const res = await call("list_chats");
     if (!res) { closeSheet(); return; }
     S.chats = res.chats;
@@ -446,8 +461,8 @@ function renderChats() {
   $("#chatList").innerHTML = list.length ? list.slice(0, 150).map((c) => `
     <li><button data-chat="${c.id}" class="${(S.cfg.chats || []).some((t) => t.id === c.id) ? "on" : ""}">
       ${avatarHTML(c.name, c.avatar, "md", c.name)}
-      <span class="nm"><b>${esc(c.name)}</b><span>${c.username ? "@" + esc(c.username) : c.group ? "группа" : "личный чат"}</span></span>
-    </button></li>`).join("") : `<li class="note">Никого не нашёл по «${esc(q)}»</li>`;
+      <span class="nm"><b>${esc(c.name)}</b><span>${c.username ? "@" + esc(c.username) : c.group ? T("группа") : T("личный чат")}</span></span>
+    </button></li>`).join("") : `<li class="note">${T("Никого не нашёл по «{q}»", { q: esc(q) })}</li>`;
 }
 async function pickChat(id) {
   const c = S.chats.find((x) => x.id === id);
@@ -457,19 +472,19 @@ async function pickChat(id) {
   if (!res) return;
   closeSheet(); applyView(res);
   if (isNew) {
-    toast(`«${c.name}» добавлен. Скачиваю всю переписку в ${res.cfg.output_dir} — папку и дату можно поменять.`);
+    toast(T("«{name}» добавлен. Скачиваю всю переписку в {dir} — папку и дату можно поменять.", { name: c.name, dir: res.cfg.output_dir }));
     call("sync");
   }
 }
 
 // ---------- QR ----------
 function resetQR(note) {
-  $("#qrFrame").innerHTML = `<button class="btn primary" id="qrStart">${note ? "Показать QR-код снова" : "Показать QR-код"}</button>`;
+  $("#qrFrame").innerHTML = `<button class="btn primary" id="qrStart">${note ? T("Показать QR-код снова") : T("Показать QR-код")}</button>`;
   $("#qrStart").onclick = startQR;
-  $("#qrNote").textContent = note || "Код обновляется сам примерно раз в 30 секунд";
+  $("#qrNote").textContent = note || T("Код обновляется сам примерно раз в 30 секунд");
 }
 async function startQR() {
-  $("#qrFrame").innerHTML = `<span class="muted">Готовлю код…</span>`;
+  $("#qrFrame").innerHTML = `<span class="muted">${T("Готовлю код…")}</span>`;
   S.qrRunning = true;
   if (!(await call("qr_start"))) { S.qrRunning = false; resetQR(); }
 }
@@ -486,7 +501,7 @@ function bind() {
     if (rm) {
       e.stopPropagation();
       const ch = (S.cfg.chats || []).find((x) => x.id === rm.dataset.remove);
-      if (!ch || !confirm(`Убрать «${ch.name}» из списка?\n\nПапка с перепиской и файлами останется на месте. Вернуть чат можно кнопкой «+ Чат».`)) return;
+      if (!ch || !confirm(T("Убрать «{name}» из списка?\n\nПапка с перепиской и файлами останется на месте. Вернуть чат можно кнопкой «+ Чат».", { name: ch.name }))) return;
       applyView(await call("remove_chat", ch.id));
       return;
     }
@@ -540,6 +555,7 @@ function bind() {
   // настройки — сохраняются сразу
   const save = async (patch) => {
     const r = await call("save_settings", patch);
+    if (r && "ui_lang" in patch) { location.reload(); return; }
     if (r) { S.cfg = { ...r.cfg, chat_avatar: S.cfg.chat_avatar }; renderSettings(); renderFacts(); applyTheme(); }
   };
   $$("[data-set]").forEach((el) => el.addEventListener("change", () => {
@@ -559,7 +575,7 @@ function bind() {
   $("#openMyTg").onclick = () => call("open_url", "https://my.telegram.org/apps");
   $("#saveKeys").onclick = async () => {
     const r = await call("save_api", $("#apiId").value, $("#apiHash").value);
-    if (r) { S.cfg = r.cfg; $("#apiHash").value = ""; renderAccount(); toast("Ключи сохранены. Теперь войди по QR-коду.", "ok"); }
+    if (r) { S.cfg = r.cfg; $("#apiHash").value = ""; renderAccount(); toast(T("Ключи сохранены. Теперь войди по QR-коду."), "ok"); }
   };
   $("#qrStart").onclick = startQR;
   $("#pwBtn").onclick = async () => {
@@ -568,10 +584,10 @@ function bind() {
   };
   $("#pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#pwBtn").click(); });
   $("#codeBtn").onclick = async () => {
-    $("#codeBtn").disabled = true; $("#codeBtn").textContent = "Отправляю…";
+    $("#codeBtn").disabled = true; $("#codeBtn").textContent = T("Отправляю…");
     const r = await call("send_code", $("#phone").value);
-    $("#codeBtn").disabled = false; $("#codeBtn").textContent = r ? "Ещё раз" : "Получить код";
-    if (r) { $("#code").disabled = false; $("#codeSignIn").disabled = false; $("#code").focus(); toast(`Код отправлен ${r.where}`); }
+    $("#codeBtn").disabled = false; $("#codeBtn").textContent = r ? T("Ещё раз") : T("Получить код");
+    if (r) { $("#code").disabled = false; $("#codeSignIn").disabled = false; $("#code").focus(); toast(T("Код отправлен {where}", { where: r.where })); }
   };
   $("#codeSignIn").onclick = async () => {
     const r = await call("sign_in", $("#code").value);
@@ -579,7 +595,7 @@ function bind() {
   };
   $("#code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#codeSignIn").click(); });
   $("#logoutBtn").onclick = async () => {
-    if (!confirm("Выйти из аккаунта Telegram на этом компьютере?")) return;
+    if (!confirm(T("Выйти из аккаунта Telegram на этом компьютере?"))) return;
     const r = await call("logout");
     if (r) { S.auth = null; S.cfg = r.cfg; S.chats = []; renderAll(); go("account"); }
   };
@@ -589,13 +605,15 @@ function bind() {
 }
 
 async function start() {
-  bind();
   const st = await call("state");
   if (!st) return;
+  window.I18N.setLang(st.cfg.ui_lang);
+  translateDOM();
+  bind();
   Object.assign(S, { cfg: st.cfg, auth: st.auth, auth_checked: st.auth_checked, stats: st.stats, preview: st.preview, busy: st.stats.busy });
   $("#version").textContent = `TG Sync ${st.version}`;
   S.logs = (st.log || []).slice();
-  if (st.busy_chat) S.status[st.busy_chat] = { live: "Синхронизирую…", tprog: null };
+  if (st.busy_chat) S.status[st.busy_chat] = { live: T("Синхронизирую…"), tprog: null };
   renderJournal(); renderStatus();
   renderAll();
   go(st.auth_checked && !st.auth ? "account" : "chat");

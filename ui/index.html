@@ -135,10 +135,32 @@
         <div class="row" data-needs="transcribe">
           <div class="row-text"><b>Язык речи</b></div>
           <select data-set="language">
-            <option value="ru">Русский</option>
-            <option value="uk">Украинский</option>
-            <option value="en">Английский</option>
             <option value="">Определять автоматически</option>
+            <option value="en" data-notr>English</option>
+            <option value="ru" data-notr>Русский</option>
+            <option value="uk" data-notr>Українська</option>
+            <option value="de" data-notr>Deutsch</option>
+            <option value="es" data-notr>Español</option>
+            <option value="fr" data-notr>Français</option>
+            <option value="it" data-notr>Italiano</option>
+            <option value="pt" data-notr>Português</option>
+            <option value="pl" data-notr>Polski</option>
+            <option value="nl" data-notr>Nederlands</option>
+            <option value="cs" data-notr>Čeština</option>
+            <option value="ro" data-notr>Română</option>
+            <option value="sv" data-notr>Svenska</option>
+            <option value="tr" data-notr>Türkçe</option>
+            <option value="el" data-notr>Ελληνικά</option>
+            <option value="he" data-notr>עברית</option>
+            <option value="ar" data-notr>العربية</option>
+            <option value="hi" data-notr>हिन्दी</option>
+            <option value="kk" data-notr>Қазақша</option>
+            <option value="be" data-notr>Беларуская</option>
+            <option value="vi" data-notr>Tiếng Việt</option>
+            <option value="id" data-notr>Bahasa Indonesia</option>
+            <option value="ja" data-notr>日本語</option>
+            <option value="ko" data-notr>한국어</option>
+            <option value="zh" data-notr>中文</option>
           </select>
         </div>
         <div class="row" data-needs="transcribe">
@@ -212,6 +234,13 @@
 
       <h2 class="group-title">Вид</h2>
       <div class="rows">
+        <div class="row">
+          <div class="row-text"><b>Язык интерфейса</b><span>Новые chat.md тоже пишутся на этом языке.</span></div>
+          <select data-set="ui_lang">
+            <option value="ru" data-notr>Русский</option>
+            <option value="en" data-notr>English</option>
+          </select>
+        </div>
         <div class="row">
           <div class="row-text"><b>Тема</b></div>
           <div class="seg" data-seg="theme">
@@ -314,6 +343,7 @@
 
 <div class="toasts" id="toasts" aria-live="assertive"></div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

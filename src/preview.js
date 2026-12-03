@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { nativeImage } = require("electron");
+const { ME } = require("./mdformat");
 
 const HDR = /^### #(\d+) · (\d\d\.\d\d\.\d{4}) (\d\d:\d\d) · (.+)$/;
 const PATH = /`([^`]+)`/;
@@ -39,25 +40,25 @@ function readPreview(cfg, limit = 14) {
   for (const line of fs.readFileSync(md, "utf8").split(/\r?\n/)) {
     const m = HDR.exec(line);
     if (m) {
-      cur = { id: Number(m[1]), date: m[2], time: m[3], author: m[4], out: m[4] === "Я", lines: [] };
+      cur = { id: Number(m[1]), date: m[2], time: m[3], author: m[4], out: ME.has(m[4]), lines: [] };
       blocks.push(cur);
     } else if (cur) cur.lines.push(line);
   }
   return blocks.slice(-limit).map((b) => {
     const text = []; const mediaList = []; let reply = null; let fwd = false; let last = null;
     for (const ln of b.lines) {
-      if (ln.startsWith("↪ ответ на #")) reply = ln.split("#")[1];
-      else if (ln === "_(пересланное)_") fwd = true;
+      if (/^↪ (?:ответ на|reply to) #/.test(ln)) reply = ln.split("#")[1];
+      else if (ln === "_(пересланное)_" || ln === "_(forwarded)_") fwd = true;
       else if (ln.startsWith("📎 ")) {
         const body = ln.slice(2).trim();
         const label = body.includes("`") ? body.slice(0, body.indexOf("`")).replace(/[:\s]+$/, "") : body;
         const pm = PATH.exec(ln);
         last = { label, path: pm ? pm[1] : null, thumb: null, frames: 0, transcript: [] };
-        if (pm && label.startsWith("Фото")) last.thumb = thumbUri(path.join(root, pm[1]));
+        if (pm && /^(Фото|Photo)/.test(label)) last.thumb = thumbUri(path.join(root, pm[1]));
         mediaList.push(last);
-      } else if (ln.startsWith("🖼 Кадры:") && last) {
+      } else if (/^🖼 (?:Кадры|Frames):/.test(ln) && last) {
         const pm = PATH.exec(ln);
-        const cnt = /\((\d+) шт/.exec(ln);
+        const cnt = /\((\d+)(?: шт|,)/.exec(ln);
         last.frames = cnt ? Number(cnt[1]) : 0;
         if (pm) {
           try {

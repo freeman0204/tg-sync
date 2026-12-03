@@ -3,8 +3,10 @@
 const fs = require("fs");
 const path = require("path");
 const store = require("./store");
-const { redact, TEXT_EXT } = require("./redact");
+const { redactLang, TEXT_EXT } = require("./redact");
 const log = require("./log");
+const { t } = require("../ui/i18n");
+const fmt = require("./mdformat");
 
 const vaultFile = () => store.file("hidden.md");
 const filesDir = () => store.file("hidden-files");
@@ -12,7 +14,7 @@ const filesDir = () => store.file("hidden-files");
 function add(source, original, found) {
   const p = vaultFile();
   if (!fs.existsSync(p)) {
-    fs.writeFileSync(p, "# Скрытое из переписки\n\nТолько на этом компьютере. В папку для Claude это не попадает.\n\n", "utf8");
+    fs.writeFileSync(p, t("# Скрытое из переписки\n\nТолько на этом компьютере. В папку для Claude это не попадает.\n\n"), "utf8");
   }
   fs.appendFileSync(p, `### ${source} — ${found.join(", ")}\n${original}\n\n`, "utf8");
 }
@@ -20,10 +22,10 @@ function add(source, original, found) {
 // Текст сообщения/расшифровки: вернёт безопасную версию, оригинал положит в хранилище.
 function clean(text, source, cfg) {
   if (!text || cfg.hide_secrets === false) return text;
-  const r = redact(text);
+  const r = redactLang(text, cfg.md_lang);
   if (!r.found.length) return text;
   add(source, text, r.found);
-  log.info(`🔒 Скрыл в ${source}: ${r.found.join(", ")}`);
+  log.info(t("🔒 Скрыл в {where}: {list}", { where: source, list: r.found.join(", ") }));
   return r.text;
 }
 
@@ -33,13 +35,13 @@ function cleanFile(file, source, cfg) {
   let st; try { st = fs.statSync(file); } catch { return null; }
   if (st.size > 2 * 1048576) return null;
   const text = fs.readFileSync(file, "utf8");
-  const r = redact(text);
+  const r = redactLang(text, cfg.md_lang);
   if (!r.found.length) return null;
   fs.mkdirSync(filesDir(), { recursive: true });
   fs.copyFileSync(file, path.join(filesDir(), path.basename(file)));
   fs.writeFileSync(file, r.text, "utf8");
-  add(source + ` (файл ${path.basename(file)})`, "(оригинал файла: " + path.join(filesDir(), path.basename(file)) + ")", r.found);
-  log.info(`🔒 Скрыл в файле ${path.basename(file)}: ${r.found.join(", ")}`);
+  add(source + ` (${t("файл")} ${path.basename(file)})`, `(${t("оригинал файла")}: ${path.join(filesDir(), path.basename(file))})`, r.found);
+  log.info(t("🔒 Скрыл в файле {file}: {list}", { file: path.basename(file), list: r.found.join(", ") }));
   return r.found;
 }
 
@@ -51,10 +53,11 @@ function scrubFolder(cfg) {
   let hits = 0;
   if (fs.existsSync(md)) {
     const lines = fs.readFileSync(md, "utf8").split("\n");
+    cfg = { ...cfg, md_lang: fmt.mdLang(lines[0] + "\n") || "ru" };
     const out = [];
     let header = "chat.md";
     let run = [];
-    const special = (l) => /^(### #|📎 |🖼 |🗣|↪ ответ на #|_\(пересланное\)_|# Переписка|Сообщения с )/.test(l);
+    const special = (l) => fmt.SPECIAL.test(l);
     const flush = () => {
       if (!run.length) return;
       const text = run.join("\n");
@@ -66,7 +69,7 @@ function scrubFolder(cfg) {
     for (const l of lines) {
       if (l.startsWith("> ")) {
         flush();
-        const safe = clean(l.slice(2), header + " (расшифровка)", cfg);
+        const safe = clean(l.slice(2), `${header} (${t("расшифровка")})`, cfg);
         if (safe !== l.slice(2)) hits++;
         out.push("> " + safe);
       } else if (special(l) || l === "") {

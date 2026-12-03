@@ -13,6 +13,9 @@ const media = require("./src/media");
 const preview = require("./src/preview");
 const { Telegram, UserError, friendlyError } = require("./src/tg");
 const vault = require("./src/vault");
+const i18n = require("./ui/i18n");
+const { t } = i18n;
+const { isChatHead, mdFromDate } = require("./src/mdformat");
 
 const VERSION = app.getVersion();
 const ASSETS = path.join(__dirname, "assets");
@@ -61,7 +64,7 @@ function publicCfg() {
     use_gpu: c.use_gpu !== false, whisper_power: c.whisper_power || "max", cpu_threads: require("os").cpus().length,
     frame_interval_sec: c.frame_interval_sec, max_frames: c.max_frames, max_file_mb: c.max_file_mb,
     auto_sync: c.auto_sync, sync_every_min: c.sync_every_min, autostart: c.autostart,
-    minimize_to_tray: c.minimize_to_tray, theme: c.theme, hide_secrets: c.hide_secrets !== false,
+    minimize_to_tray: c.minimize_to_tray, theme: c.theme, ui_lang: i18n.getLang(), hide_secrets: c.hide_secrets !== false,
     api_id: c.api_id || "", has_api: !!(c.api_id && sec.api_hash),
     ...chatFields(store.activeChat()),
     chats: store.chats().map((ch) => ({ id: ch.chat_id, name: ch.chat_name, username: ch.chat_username,
@@ -86,7 +89,7 @@ async function checkAuth(thenSync = false) {
   try { S.auth = await tg.whoami(); }
   catch (e) {
     S.auth = null;
-    if (!(e instanceof UserError)) log.error("Ошибка: " + friendlyError(e));
+    if (!(e instanceof UserError)) log.error(t("Ошибка: ") + friendlyError(e));
   }
   S.authChecked = true;
   emit("auth", { auth: S.auth, cfg: publicCfg() });
@@ -106,11 +109,11 @@ function scrubIfNeeded(force = false) {
     try {
       total += vault.scrubFolder(store.chatCfg(ch.chat_id));
       done.add(mark); changed = true;
-    } catch (e) { log.error(`Не удалось проверить папку ${ch.output_dir} на пароли: ${e.message}`); }
+    } catch (e) { log.error(t("Не удалось проверить папку {dir} на пароли: {err}", { dir: ch.output_dir, err: e.message })); }
   }
   if (!changed) return;
   store.saveSettings({ scrubbed_dirs: [...done] });
-  log.info(total ? `🔒 Проверил папки для Claude: скрыл секреты в ${total} местах` : "🔒 Проверил папки для Claude: паролей и ключей не нашёл");
+  log.info(total ? t("🔒 Проверил папки для Claude: скрыл секреты в {n} местах", { n: total }) : t("🔒 Проверил папки для Claude: паролей и ключей не нашёл"));
   if (total) emit("sync", { busy: S.busy, ...viewState() });
 }
 
@@ -121,7 +124,7 @@ function repairBrokenAttachments() {
       const md = path.join(ch.output_dir, "chat.md");
       if (!fs.existsSync(md) || !fs.readFileSync(md, "utf8").includes("Right-hand side of 'instanceof'")) continue;
       store.saveState(ch.chat_id, { force_rebuild: true }); // chat.md соберётся заново; скачанные файлы не качаются повторно
-      log.info(`«${ch.chat_name}»: нашёл вложения, которые не обработались из-за ошибки прошлой версии — пересоберу chat.md`);
+      log.info(t("«{name}»: нашёл вложения, которые не обработались из-за ошибки прошлой версии — пересоберу chat.md", { name: ch.chat_name }));
     } catch {}
   }
 }
@@ -157,7 +160,7 @@ function startSync(ids) {
         S.errors[id] = msg;
         emit("sync_error", { error: msg, chat_id: id, name: cfg.chat_name });
         log.error(`«${cfg.chat_name}»: ${msg}`);
-        if (/Вход в Telegram больше не действует|Сеанс завершён|Нет входа/.test(msg)) {
+        if (e.authLost || /AUTH_KEY_UNREGISTERED|SESSION_REVOKED/.test(String(e.errorMessage || e.message || ""))) {
           S.auth = null; S.queue = []; emit("auth", { auth: null, cfg: publicCfg() });
         }
       }
@@ -168,7 +171,7 @@ function startSync(ids) {
     emit("sync", { busy: false, ...viewState() });
     updateTray();
     if (totalNew && (!win || !win.isVisible()) && Notification.isSupported()) {
-      const nt = new Notification({ title: "TG Sync — новые сообщения", body: parts.join("\n"), icon: path.join(ASSETS, "icon.png") });
+      const nt = new Notification({ title: t("TG Sync — новые сообщения"), body: parts.join("\n"), icon: path.join(ASSETS, "icon.png") });
       nt.on("click", openWindow);
       nt.show();
     }
@@ -229,26 +232,26 @@ function updateTray() {
   const c = store.settings();
   const ch = store.activeChat();
   const busyName = S.busyChat ? (store.getChat(S.busyChat) || {}).chat_name : "";
-  const status = !S.authChecked ? "Запускаюсь…" : !S.auth ? "Нужен вход в Telegram" : !store.chats().length ? "Добавь чат"
-    : S.busy ? `Синхронизирую «${busyName}»…` : S.lastError ? "Ошибка — открой журнал" : `Работает в фоне · чатов: ${store.chats().length}`;
+  const status = !S.authChecked ? t("Запускаюсь…") : !S.auth ? t("Нужен вход в Telegram") : !store.chats().length ? t("Добавь чат")
+    : S.busy ? t("Синхронизирую «{name}»…", { name: busyName }) : S.lastError ? t("Ошибка — открой журнал") : t("Работает в фоне · чатов: {n}", { n: store.chats().length });
   tray.setToolTip(`TG Sync — ${status}`);
   const auto = autostartOn();
-  const key = `${status}|${auto}|${S.busy}|${ch ? ch.chat_id : ""}`;
+  const key = `${i18n.getLang()}|${status}|${auto}|${S.busy}|${ch ? ch.chat_id : ""}`;
   if (key === trayKey) return;
   trayKey = key;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Открыть TG Sync", click: openWindow },
+    { label: t("Открыть TG Sync"), click: openWindow },
     { label: status, enabled: false },
     { type: "separator" },
-    { label: "Синхронизировать все чаты", enabled: !S.busy && !!S.auth && store.chats().length > 0, click: () => startSync(store.chats().map((x) => x.chat_id)) },
-    { label: ch ? `Открыть chat.md «${ch.chat_name}»` : "Открыть chat.md", enabled: !!ch, click: () => ch && shell.openPath(path.join(ch.output_dir, "chat.md")) },
-    { label: "Открыть папку с перепиской", enabled: !!ch, click: () => { if (ch) { fs.mkdirSync(ch.output_dir, { recursive: true }); shell.openPath(ch.output_dir); } } },
-    { label: "Открыть журнал", click: () => shell.openPath(log.file) },
+    { label: t("Синхронизировать все чаты"), enabled: !S.busy && !!S.auth && store.chats().length > 0, click: () => startSync(store.chats().map((x) => x.chat_id)) },
+    { label: ch ? t("Открыть chat.md «{name}»", { name: ch.chat_name }) : t("Открыть chat.md"), enabled: !!ch, click: () => ch && shell.openPath(path.join(ch.output_dir, "chat.md")) },
+    { label: t("Открыть папку с перепиской"), enabled: !!ch, click: () => { if (ch) { fs.mkdirSync(ch.output_dir, { recursive: true }); shell.openPath(ch.output_dir); } } },
+    { label: t("Открыть журнал"), click: () => shell.openPath(log.file) },
     { type: "separator" },
-    { label: "Запускать вместе с Windows", type: "checkbox", checked: auto,
+    { label: t("Запускать вместе с Windows"), type: "checkbox", checked: auto,
       click: (mi) => { store.saveSettings({ autostart: mi.checked }); applyAutostart(mi.checked); trayKey = ""; updateTray(); emit("cfg", { cfg: publicCfg() }); } },
     { type: "separator" },
-    { label: "Выход", click: quit },
+    { label: t("Выход"), click: quit },
   ]));
 }
 
@@ -276,7 +279,7 @@ function suggestDir(name) {
     if (used.has(path.resolve(dir).toLowerCase())) continue;
     try {
       const head = fs.readFileSync(path.join(dir, "chat.md"), "utf8").slice(0, 300);
-      if (head.startsWith(`# Переписка: ${name}\n`)) return dir;
+      if (isChatHead(head, name)) return dir;
     } catch {}
   }
   const safe = String(name || "Чат").replace(/[<>:"/\\|?*\x00-\x1f]/g, "").replace(/[. ]+$/, "").trim().slice(0, 60) || "Чат";
@@ -289,9 +292,9 @@ function suggestDir(name) {
 function existingFrom(dir, name) {
   try {
     const head = fs.readFileSync(path.join(dir, "chat.md"), "utf8").slice(0, 600);
-    if (!head.startsWith(`# Переписка: ${name}\n`)) return null;
-    const m = /Сообщения с (\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)\./.exec(head);
-    return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).toISOString() : null;
+    if (!isChatHead(head, name)) return null;
+    const d = mdFromDate(head);
+    return d ? d.toISOString() : null;
   } catch { return null; }
 }
 
@@ -302,7 +305,7 @@ const api = {
   save_api(apiId, apiHash) {
     apiId = String(apiId || "").trim(); apiHash = String(apiHash || "").trim();
     if (!/^\d+$/.test(apiId) || apiHash.length < 20)
-      throw new UserError("api_id — это цифры, api_hash — длинная строка из букв и цифр. Скопируй оба поля с my.telegram.org.");
+      throw new UserError(t("api_id — это цифры, api_hash — длинная строка из букв и цифр. Скопируй оба поля с my.telegram.org."));
     store.saveSettings({ api_id: Number(apiId) });
     store.saveSecrets({ api_hash: apiHash });
     return { cfg: publicCfg() };
@@ -329,9 +332,9 @@ const api = {
 
   async send_code(phone) {
     const digits = String(phone || "").replace(/\D/g, "");
-    if (digits.length < 9) throw new UserError("Введи номер полностью, например +380991234567");
+    if (digits.length < 9) throw new UserError(t("Введи номер полностью, например +380991234567"));
     const where = await tg.sendCode("+" + digits);
-    log.info(`Код отправлен ${where}`);
+    log.info(t("Код отправлен {where}", { where }));
     return { where };
   },
   async sign_in(code) {
@@ -347,7 +350,7 @@ const api = {
   async logout() {
     await tg.logout();
     S.auth = null;
-    log.info("Вышел из аккаунта");
+    log.info(t("Вышел из аккаунта"));
     updateTray();
     return { cfg: publicCfg() };
   },
@@ -370,7 +373,7 @@ const api = {
       const dir = suggestDir(name);
       // если в папке уже есть chat.md этого чата — берём его дату, чтобы продолжить, а не пересобирать с нуля
       store.addChat({ chat_id: id, chat_name: name, chat_username: username || null, from: existingFrom(dir, name) || ALL_TIME(), output_dir: dir });
-      log.info(`Добавил чат «${name}» → ${store.getChat(id).output_dir}`);
+      log.info(t("Добавил чат «{name}» → {dir}", { name, dir: store.getChat(id).output_dir }));
       scrubIfNeeded();
     } else store.saveSettings({ active: id });
     updateTray();
@@ -378,7 +381,7 @@ const api = {
   },
   choose_chat(id, name, username) { return api.add_chat(id, name, username); },
   switch_chat(id) {
-    if (!store.getChat(id)) throw new UserError("Такого чата нет в списке.");
+    if (!store.getChat(id)) throw new UserError(t("Такого чата нет в списке."));
     store.saveSettings({ active: String(id) });
     updateTray();
     return viewState();
@@ -386,25 +389,25 @@ const api = {
   remove_chat(id) {
     const ch = store.getChat(id);
     if (!ch) return viewState();
-    if (S.busyChat === ch.chat_id) throw new UserError("Этот чат сейчас синхронизируется — останови или подожди.");
+    if (S.busyChat === ch.chat_id) throw new UserError(t("Этот чат сейчас синхронизируется — останови или подожди."));
     S.queue = S.queue.filter((x) => x !== ch.chat_id);
     store.removeChat(ch.chat_id);
-    log.info(`Убрал «${ch.chat_name}» из списка. Папка ${ch.output_dir} осталась как есть.`);
+    log.info(t("Убрал «{name}» из списка. Папка {dir} осталась как есть.", { name: ch.chat_name, dir: ch.output_dir }));
     updateTray();
     return viewState();
   },
   set_period(dateS, timeS) {
     const ch = store.activeChat();
-    if (!ch) throw new UserError("Сначала добавь чат.");
+    if (!ch) throw new UserError(t("Сначала добавь чат."));
     let d;
     if (dateS === "all") d = new Date(ALL_TIME());
     else {
       const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(dateS || ""));
       const t = /^(\d\d):(\d\d)$/.exec(String(timeS || "00:00")) || [0, "00", "00"];
-      if (!m) throw new UserError("Укажи дату полностью.");
+      if (!m) throw new UserError(t("Укажи дату полностью."));
       d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(t[1]), Number(t[2]));
     }
-    if (d > new Date()) throw new UserError("Дата в будущем — выбери прошедшую.");
+    if (d > new Date()) throw new UserError(t("Дата в будущем — выбери прошедшую."));
     const changed = !ch.from || new Date(ch.from).getTime() !== d.getTime();
     if (changed) store.updateChat(ch.chat_id, { from: d.toISOString() });
     return { changed, cfg: publicCfg() };
@@ -412,53 +415,53 @@ const api = {
 
   sync() {
     const ch = store.activeChat();
-    if (!S.auth) throw new UserError("Сначала войди в Telegram.");
-    if (!ch) throw new UserError("Сначала добавь чат.");
+    if (!S.auth) throw new UserError(t("Сначала войди в Telegram."));
+    if (!ch) throw new UserError(t("Сначала добавь чат."));
     return { started: startSync([ch.chat_id]) };
   },
   sync_all() {
-    if (!S.auth) throw new UserError("Сначала войди в Telegram.");
+    if (!S.auth) throw new UserError(t("Сначала войди в Telegram."));
     return { started: startSync(store.chats().map((x) => x.chat_id)) };
   },
   stop() {
     tg.cancel = true;
     S.queue = [];
-    log.info("Останавливаю…");
+    log.info(t("Останавливаю…"));
     setTimeout(() => { if (S.busy) tg.drop(); }, 3000); // если завис на сети — обрываем соединение
     return {};
   },
 
   async choose_dir() {
     const ch = store.activeChat();
-    if (!ch) throw new UserError("Сначала добавь чат.");
-    const r = await dialog.showOpenDialog(win, { title: `Куда сохранять переписку «${ch.chat_name}»`, defaultPath: ch.output_dir, properties: ["openDirectory", "createDirectory"] });
+    if (!ch) throw new UserError(t("Сначала добавь чат."));
+    const r = await dialog.showOpenDialog(win, { title: t("Куда сохранять переписку «{name}»", { name: ch.chat_name }), defaultPath: ch.output_dir, properties: ["openDirectory", "createDirectory"] });
     if (!r.canceled && r.filePaths[0]) {
       const dir = path.normalize(r.filePaths[0]);
       const other = store.chats().find((x) => x.chat_id !== ch.chat_id && path.resolve(x.output_dir).toLowerCase() === path.resolve(dir).toLowerCase());
-      if (other) throw new UserError(`Эта папка уже у чата «${other.chat_name}». Выбери другую — у каждого чата своя.`);
+      if (other) throw new UserError(t("Эта папка уже у чата «{name}». Выбери другую — у каждого чата своя.", { name: other.chat_name }));
       store.updateChat(ch.chat_id, { output_dir: dir });
       scrubIfNeeded();
     }
     return viewState();
   },
-  open_folder() { const ch = store.activeChat(); if (!ch) throw new UserError("Сначала добавь чат."); fs.mkdirSync(ch.output_dir, { recursive: true }); shell.openPath(ch.output_dir); return {}; },
+  open_folder() { const ch = store.activeChat(); if (!ch) throw new UserError(t("Сначала добавь чат.")); fs.mkdirSync(ch.output_dir, { recursive: true }); shell.openPath(ch.output_dir); return {}; },
   open_chat_md() {
     const ch = store.activeChat();
     const p = ch && path.join(ch.output_dir, "chat.md");
-    if (!p || !fs.existsSync(p)) throw new UserError("chat.md появится после первой синхронизации.");
+    if (!p || !fs.existsSync(p)) throw new UserError(t("chat.md появится после первой синхронизации."));
     shell.openPath(p); return {};
   },
   open_media(rel) {
     const ch = store.activeChat();
-    if (!ch) throw new UserError("Файл не найден.");
+    if (!ch) throw new UserError(t("Файл не найден."));
     const root = path.resolve(ch.output_dir);
     const p = path.resolve(root, String(rel || ""));
-    if (!p.startsWith(root + path.sep) || !fs.existsSync(p)) throw new UserError("Файл не найден.");
+    if (!p.startsWith(root + path.sep) || !fs.existsSync(p)) throw new UserError(t("Файл не найден."));
     shell.openPath(p); return {};
   },
   open_data_dir() { shell.openPath(store.dir()); return {}; },
   open_hidden() {
-    if (!fs.existsSync(vault.vaultFile())) throw new UserError("Пока ничего не скрыто.");
+    if (!fs.existsSync(vault.vaultFile())) throw new UserError(t("Пока ничего не скрыто."));
     shell.openPath(vault.vaultFile()); return {};
   },
   open_log() { shell.openPath(log.file); return {}; },
@@ -469,16 +472,17 @@ const api = {
       transcribe: Boolean, language: (v) => v || null, whisper_model: String, frame_interval_sec: Number,
       max_frames: (v) => Math.round(Number(v)), max_file_mb: (v) => Math.round(Number(v)), auto_sync: Boolean,
       sync_every_min: (v) => Math.round(Number(v)), autostart: Boolean, minimize_to_tray: Boolean, theme: String,
-      hide_secrets: Boolean, use_gpu: Boolean, whisper_power: String,
+      hide_secrets: Boolean, use_gpu: Boolean, whisper_power: String, ui_lang: (v) => (v === "en" ? "en" : "ru"),
     };
     const next = {};
     for (const [k, v] of Object.entries(patch || {})) {
       if (!allowed[k]) continue;
       const val = allowed[k](v);
-      if (typeof val === "number" && !(val > 0)) throw new UserError("Значение должно быть больше нуля.");
+      if (typeof val === "number" && !(val > 0)) throw new UserError(t("Значение должно быть больше нуля."));
       next[k] = val;
     }
     store.saveSettings(next);
+    if ("ui_lang" in next) { i18n.setLang(next.ui_lang); trayKey = ""; updateTray(); }
     if ("autostart" in next) { applyAutostart(next.autostart); trayKey = ""; updateTray(); }
     if ("theme" in next && win) win.setBackgroundColor(themeBg());
     if (next.hide_secrets === true) scrubIfNeeded(true);
@@ -489,13 +493,13 @@ const api = {
 
 ipcMain.handle("api", async (_e, method, args) => {
   const fn = api[method];
-  if (!fn) return { ok: false, error: "Неизвестная команда" };
+  if (!fn) return { ok: false, error: t("Неизвестная команда") };
   try {
     const res = await fn(...(Array.isArray(args) ? args : []));
     return { ok: true, ...(res || {}) };
   } catch (e) {
     const msg = friendlyError(e);
-    if (!(e instanceof UserError)) log.error("Ошибка: " + msg);
+    if (!(e instanceof UserError)) log.error(t("Ошибка: ") + msg);
     return { ok: false, error: msg };
   }
 });
@@ -507,7 +511,7 @@ function cleanupPythonVersion() {
     const startup = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "TG Sync.lnk");
     if (fs.existsSync(startup)) {
       const target = shell.readShortcutLink(startup).target || "";
-      if (/python/i.test(target)) { fs.rmSync(startup, { force: true }); log.info("Убрал автозапуск старой версии"); }
+      if (/python/i.test(target)) { fs.rmSync(startup, { force: true }); log.info(t("Убрал автозапуск старой версии")); }
     }
   } catch {}
   const { execFile } = require("child_process");
@@ -518,13 +522,27 @@ function cleanupPythonVersion() {
   execFile("schtasks", ["/Delete", "/TN", "TG Client Sync", "/F"], { windowsHide: true }, () => {});
 }
 
+// ---------- язык ----------
+// Первый запуск: язык интерфейса и речи — по языку Windows; дальше — как выбрал пользователь.
+function initLang() {
+  const c = store.settings();
+  const loc = String(app.getLocale() || "").toLowerCase();
+  const ruish = /^(ru|uk|be|kk)\b/.test(loc);
+  const patch = {};
+  if (!c.ui_lang) patch.ui_lang = ruish ? "ru" : "en";
+  if (c.language === undefined) patch.language = /^uk/.test(loc) ? "uk" : /^ru/.test(loc) ? "ru" : null;
+  if (Object.keys(patch).length) store.saveSettings(patch);
+  i18n.setLang(store.settings().ui_lang);
+}
+
 // ---------- запуск ----------
 app.on("second-instance", () => openWindow());
 app.on("window-all-closed", () => { /* живём в трее */ });
 
 app.whenReady().then(async () => {
   log.setDir(store.dir());
-  log.info(`TG Sync ${VERSION} запущен${HIDDEN ? " (в фоне)" : ""}`);
+  initLang();
+  log.info(`TG Sync ${VERSION} ${t("запущен")}${HIDDEN ? t(" (в фоне)") : ""}`);
   media.init(process.resourcesPath);
   media.setModelsDir(store.file("models"));
   media.setModelProgress(({ name, pct }) => emit("model", { name, pct, chat_id: S.busyChat }));

@@ -1,7 +1,7 @@
 {
   "name": "tg-sync",
   "productName": "TG Sync",
-  "version": "3.3.1",
+  "version": "3.4.0",
   "description": "Mirror Telegram client chats (text, voice, video) into a folder Claude can read",
   "author": "artflow.dev",
   "main": "main.js",

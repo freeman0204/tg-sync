@@ -5,6 +5,7 @@ const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 const log = require("./log");
+const { t } = require("../ui/i18n");
 
 let RES = null; // папка с ffmpeg.exe и whisper.node в установленной программе
 function init(resourcesDir) { RES = resourcesDir; }
@@ -23,7 +24,7 @@ function run(args, { maxBuffer = 512 * 1024 * 1024, timeoutMs = 10 * 60e3 } = {}
     const out = []; let size = 0; let err = "";
     p.stdout.on("data", (d) => { size += d.length; if (size <= maxBuffer) out.push(d); });
     p.stderr.on("data", (d) => { err = (err + d).slice(-2000); });
-    const timer = setTimeout(() => { p.kill(); reject(new Error("ffmpeg: слишком долго")); }, timeoutMs);
+    const timer = setTimeout(() => { p.kill(); reject(new Error(t("ffmpeg: слишком долго"))); }, timeoutMs);
     p.on("error", (e) => { clearTimeout(timer); reject(e); });
     p.on("close", (code) => {
       clearTimeout(timer);
@@ -46,7 +47,7 @@ async function extractFrames(video, duration, cfg) {
       "-vf", `fps=1/${interval.toFixed(3)},scale='min(1280,iw)':-2`, "-q:v", "4",
       path.join(outDir, "frame_%03d.jpg")]);
   } catch (e) {
-    log.warn(`Не удалось вытащить кадры из ${path.basename(video)}: ${e.message}`);
+    log.warn(t("Не удалось вытащить кадры из {file}: {err}", { file: path.basename(video), err: e.message }));
     return null;
   }
   return { dir: outDir, interval };
@@ -63,15 +64,15 @@ async function ensureModel(name) {
   const target = path.join(modelsDir, `ggml-${name}.bin`);
   if (fs.existsSync(target)) return target;
   const url = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${name}.bin`;
-  log.info(`Скачиваю модель распознавания речи «${name}» (~${MODEL_SIZES[name] || "?"} МБ), это один раз…`);
+  log.info(t("Скачиваю модель распознавания речи «{name}» (~{mb} МБ), это один раз…", { name, mb: MODEL_SIZES[name] || "?" }));
   const { net } = require("electron");
   // ограничения по времени: 40 с на ответ сервера, 60 с без новых данных — обрыв
   const ac = new AbortController();
   let stall = setTimeout(() => ac.abort(), 40000);
   let res;
   try { res = await net.fetch(url, { signal: ac.signal }); }
-  catch { clearTimeout(stall); throw new Error("модель не скачалась — нет связи с huggingface.co"); }
-  if (!res.ok) { clearTimeout(stall); throw new Error(`модель не скачалась (HTTP ${res.status})`); }
+  catch { clearTimeout(stall); throw new Error(t("модель не скачалась — нет связи с huggingface.co")); }
+  if (!res.ok) { clearTimeout(stall); throw new Error(t("модель не скачалась (HTTP {code})", { code: res.status })); }
   const total = Number(res.headers.get("content-length")) || (MODEL_SIZES[name] || 0) * 1048576;
   const part = target + ".part";
   const fh = fs.openSync(part, "w");
@@ -83,7 +84,7 @@ async function ensureModel(name) {
       stall = setTimeout(() => ac.abort(), 60000);
       let chunk;
       try { chunk = await reader.read(); }
-      catch { throw new Error("загрузка модели оборвалась — продолжу при следующем голосовом"); }
+      catch { throw new Error(t("загрузка модели оборвалась — продолжу при следующем голосовом")); }
       const { done, value } = chunk;
       if (done) break;
       fs.writeSync(fh, value);
@@ -96,10 +97,10 @@ async function ensureModel(name) {
     throw e;
   } finally { clearTimeout(stall); }
   try { fs.closeSync(fh); } catch {}
-  if (got < 1e6 || (total && got < total * 0.98)) { fs.rmSync(part, { force: true }); throw new Error("модель скачалась не полностью"); }
+  if (got < 1e6 || (total && got < total * 0.98)) { fs.rmSync(part, { force: true }); throw new Error(t("модель скачалась не полностью")); }
   fs.renameSync(part, target);
   onModelProgress({ name, pct: 100 });
-  log.info(`Модель «${name}» готова`);
+  log.info(t("Модель «{name}» готова", { name }));
   return target;
 }
 
@@ -136,7 +137,7 @@ function getWorker() {
   let script = path.join(__dirname, "whisper-worker.js");
   const unpacked = script.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   if (unpacked !== script && fs.existsSync(unpacked)) script = unpacked;
-  worker = utilityProcess.fork(script, [], { serviceName: "TG Sync — распознавание речи", stdio: "ignore" });
+  worker = utilityProcess.fork(script, [], { serviceName: "TG Sync Whisper", stdio: "ignore" });
   const w = worker;
   w.on("message", (m) => {
     const job = pending.get(m && m.id);
@@ -151,7 +152,7 @@ function getWorker() {
     for (const [id, job] of pending) {
       if (job.worker !== w) continue;
       pending.delete(id);
-      job.reject(new WorkerCrash(`процесс распознавания завершился (код ${code})`));
+      job.reject(new WorkerCrash(t("процесс распознавания завершился (код {code})", { code })));
     }
   });
   return w;
@@ -189,7 +190,7 @@ async function doTranscribe(file, cfg, cache, source) {
   try {
     pcm = await run(["-hide_banner", "-loglevel", "error", "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"]);
   } catch (e) {
-    log.warn(`Нет звука в ${path.basename(file)}: ${e.message}`);
+    log.warn(t("Нет звука в {file}: {err}", { file: path.basename(file), err: e.message }));
     fs.writeFileSync(cache, "");
     return null;
   }
@@ -202,7 +203,7 @@ async function doTranscribe(file, cfg, cache, source) {
     const base = { model, pcm: tmp, language: cfg.language || "auto", threads: threadsFor(cfg.whisper_power) };
     let gpu = cfg.use_gpu !== false && !gpuBroken;
     const progress = (pct) => onTranscribeProgress({ name, pct, gpu, secs, chat_id: cfg.chat_id });
-    log.info(`Расшифровываю ${name} (${fmtTs(secs)})${gpu ? " на видеокарте" : ""}…`);
+    log.info(t("Расшифровываю {name} ({dur})", { name, dur: fmtTs(secs) }) + (gpu ? t(" на видеокарте") : "") + "…");
     progress(0);
     const t0 = Date.now();
     let segments;
@@ -213,7 +214,7 @@ async function doTranscribe(file, cfg, cache, source) {
       // видеокарта не завелась (нет Vulkan, драйвер, нехватка памяти) — молча переходим на процессор
       gpuBroken = true;
       onGpuBroken(e.message);
-      log.warn(`Видеокарта для расшифровки не подошла (${e.message}) — дальше расшифровываю на процессоре`);
+      log.warn(t("Видеокарта для расшифровки не подошла ({err}) — дальше расшифровываю на процессоре", { err: e.message }));
       killWorker();
       gpu = false;
       try {
@@ -224,14 +225,14 @@ async function doTranscribe(file, cfg, cache, source) {
           killWorker();
           fs.rmSync(model, { force: true });
           gpuBroken = false;
-          log.warn("Файл модели распознавания повреждён — удалил, скачаю заново при следующем голосовом");
+          log.warn(t("Файл модели распознавания повреждён — удалил, скачаю заново при следующем голосовом"));
         }
         throw e2;
       }
     }
     onTranscribeProgress({ name, pct: 100, gpu, secs, done: true, chat_id: cfg.chat_id });
     const took = (Date.now() - t0) / 1000;
-    log.info(`Расшифровал ${name} за ${took.toFixed(0)} с (${gpu ? "видеокарта" : `процессор, ${base.threads} потоков`})`);
+    log.info(t("Расшифровал {name} за {s} с ({how})", { name, s: took.toFixed(0), how: gpu ? t("видеокарта") : t("процессор, {n} потоков", { n: base.threads }) }));
     const raw = (segments || [])
       .map((s) => ({ t: s.t0 / 100, text: String(s.text || "").trim() }))
       .filter((s) => s.text)
@@ -242,7 +243,7 @@ async function doTranscribe(file, cfg, cache, source) {
     return text || null;
   } catch (e) {
     onTranscribeProgress({ name, pct: 0, error: true, done: true, chat_id: cfg.chat_id });
-    log.warn(`Не удалось расшифровать ${name}: ${e.message}`);
+    log.warn(t("Не удалось расшифровать {name}: {err}", { name, err: e.message }));
     return null;
   } finally {
     fs.rmSync(tmp, { force: true });

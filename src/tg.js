@@ -9,6 +9,8 @@ const store = require("./store");
 const media = require("./media");
 const log = require("./log");
 const vault = require("./vault");
+const { t, tl, getLang } = require("../ui/i18n");
+const fmt = require("./mdformat");
 
 class UserError extends Error {}
 class RetryLater extends Error {}
@@ -27,10 +29,10 @@ function withTimeout(promise, ms, onTimeout) {
 const isNet = (e) => e && (e.message === "TIMEOUT" || /TIMEOUT|ECONN|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|Not connected|disconnect/i.test(e.message || ""));
 
 function friendlyError(e) {
-  if (!e) return "Неизвестная ошибка";
+  if (!e) return t("Неизвестная ошибка");
   if (e instanceof UserError) return e.message;
   const m = e.errorMessage || e.message || String(e);
-  if (e.seconds && /FLOOD/.test(m)) return `Telegram просит подождать ${e.seconds} сек. и попробовать снова.`;
+  if (e.seconds && /FLOOD/.test(m)) return t("Telegram просит подождать {s} сек. и попробовать снова.", { s: e.seconds });
   const map = {
     PHONE_CODE_INVALID: "Неверный код из Telegram.",
     PHONE_CODE_EXPIRED: "Код устарел. Запроси новый.",
@@ -44,12 +46,11 @@ function friendlyError(e) {
     SESSION_REVOKED: "Сеанс завершён в настройках Telegram — войди заново в разделе «Аккаунт».",
     TIMEOUT: "Telegram не отвечает. Попробую снова при следующей проверке.",
   };
-  for (const k of Object.keys(map)) if (m.includes(k)) return map[k];
-  if (isNet(e)) return "Нет связи с Telegram. Проверь интернет — попробую снова при следующей проверке.";
+  for (const k of Object.keys(map)) if (m.includes(k)) return t(map[k]);
+  if (isNet(e)) return t("Нет связи с Telegram. Проверь интернет — попробую снова при следующей проверке.");
   return m;
 }
 
-const KIND_LABEL = { video_note: "Кружок", video: "Видео", voice: "Голосовое", audio: "Аудио", photo: "Фото", file: "Файл" };
 const MIME_EXT = {
   "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "video/mp4": ".mp4",
   "video/quicktime": ".mov", "video/webm": ".webm", "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/mp4": ".m4a",
@@ -104,8 +105,9 @@ function resumeFromFile(chatMd, name, fromDt) {
   let text;
   try { text = fs.readFileSync(chatMd, "utf8"); } catch { return null; }
   const head = text.slice(0, 600);
-  if (!head.startsWith(`# Переписка: ${name}\n`)) return null;
-  if (!head.includes(`Сообщения с ${dmyHM(fromDt)}.`)) return null;
+  const L = fmt.mdLang(head);
+  if (!L || !fmt.isChatHead(head, name)) return null;
+  if (!head.includes(fmt.sinceLine(L, dmyHM(fromDt)))) return null;
   const ids = [...text.matchAll(/^### #(\d+) · /gm)].map((x) => Number(x[1]));
   if (!ids.length) return null;
   return { last_id: Math.max(...ids), count: ids.length, last_sync: new Date().toISOString() };
@@ -128,7 +130,7 @@ class Telegram {
   creds() {
     const c = store.settings();
     const s = store.loadSecrets();
-    if (!c.api_id || !s.api_hash) throw new UserError("Сначала введи api_id и api_hash в разделе «Аккаунт».");
+    if (!c.api_id || !s.api_hash) throw new UserError(t("Сначала введи api_id и api_hash в разделе «Аккаунт»."));
     return { apiId: Number(c.api_id), apiHash: s.api_hash, session: s.session || "" };
   }
 
@@ -155,14 +157,14 @@ class Telegram {
       this.key = key;
     }
     if (!this.client.connected) {
-      log.info("Подключаюсь к Telegram…");
+      log.info(t("Подключаюсь к Telegram…"));
       try {
         await withTimeout(this.client.connect(), 45000);
       } catch (e) {
         await this.drop();
-        throw new UserError("Не получается подключиться к Telegram. Проверь интернет. Если включён VPN, прокси или антивирус с проверкой трафика — выключи на минуту.");
+        throw new UserError(t("Не получается подключиться к Telegram. Проверь интернет. Если включён VPN, прокси или антивирус с проверкой трафика — выключи на минуту."));
       }
-      log.info("Подключился");
+      log.info(t("Подключился"));
     }
     return this.client;
   }
@@ -181,24 +183,24 @@ class Telegram {
     const c = await this.getClient();
     const { apiId, apiHash } = this.creds();
     this.phone = phone;
-    log.info(`Запрашиваю код для ${phone}…`);
+    log.info(t("Запрашиваю код для {phone}…", { phone }));
     try {
       const r = await withTimeout(c.sendCode({ apiId, apiHash }, phone), 60000);
       this.phoneCodeHash = r.phoneCodeHash;
-      return r.isCodeViaApp ? "в приложение Telegram — открой чат «Telegram» (с синей галочкой), не SMS" : "по SMS";
+      return r.isCodeViaApp ? t("в приложение Telegram — открой чат «Telegram» (с синей галочкой), не SMS") : t("по SMS");
     } catch (e) {
       if (String(e.errorMessage || e.message).includes("SEND_CODE_UNAVAILABLE") && this.phoneCodeHash)
-        return "раньше. Введи последний код из чата «Telegram» (с синей галочкой)";
+        return t("раньше. Введи последний код из чата «Telegram» (с синей галочкой)");
       throw e;
     }
   }
 
   async signIn(code) {
     const c = await this.getClient();
-    if (!this.phoneCodeHash) throw new UserError("Сначала нажми «Получить код».");
+    if (!this.phoneCodeHash) throw new UserError(t("Сначала нажми «Получить код»."));
     try {
       const r = await withTimeout(c.invoke(new Api.auth.SignIn({ phoneNumber: this.phone, phoneCodeHash: this.phoneCodeHash, phoneCode: code })), 60000);
-      if (r instanceof Api.auth.AuthorizationSignUpRequired) throw new UserError("К этому номеру не привязан аккаунт Telegram.");
+      if (r instanceof Api.auth.AuthorizationSignUpRequired) throw new UserError(t("К этому номеру не привязан аккаунт Telegram."));
     } catch (e) {
       if (String(e.errorMessage || "").includes("SESSION_PASSWORD_NEEDED")) return "password";
       throw e;
@@ -226,7 +228,7 @@ class Telegram {
     const ev = new Raw({});
     const handler = (u) => { if (u instanceof Api.UpdateLoginToken) scanned = true; };
     c.addEventHandler(handler, ev);
-    log.info("Показываю QR-код — отсканируй его в Telegram на телефоне");
+    log.info(t("Показываю QR-код — отсканируй его в Telegram на телефоне"));
     try {
       const deadline = Date.now() + 10 * 60e3;
       while (Date.now() < deadline) {
@@ -243,13 +245,13 @@ class Telegram {
           r = await c.invoke(new Api.auth.ImportLoginToken({ token: r.token }));
         }
         if (r instanceof Api.auth.LoginTokenSuccess) { this.saveSession(); return "ok"; }
-        if (!(r instanceof Api.auth.LoginToken)) throw new Error("Неожиданный ответ Telegram при входе по QR");
+        if (!(r instanceof Api.auth.LoginToken)) throw new Error(t("Неожиданный ответ Telegram при входе по QR"));
         onUrl("tg://login?token=" + Buffer.from(r.token).toString("base64url"));
         const until = Math.min(Date.now() + 25000, r.expires * 1000);
         while (Date.now() < until && !scanned && !this.qrCancel) await sleep(400);
         if (scanned) { scanned = false; continue; } // токен подтверждён — следующий Export вернёт Success
       }
-      throw new UserError("QR-код так и не отсканировали. Попробуй ещё раз.");
+      throw new UserError(t("QR-код так и не отсканировали. Попробуй ещё раз."));
     } finally {
       try { c.removeEventHandler(handler, ev); } catch {}
     }
@@ -271,7 +273,7 @@ class Telegram {
       if (!e || !(d.isUser || d.isGroup) || e.bot) continue;
       const id = d.id.toString();
       this.entities.set(id, e);
-      out.push({ id, name: e.self ? "Избранное" : (d.name || d.title || "Без имени"),
+      out.push({ id, name: e.self ? t("Избранное") : (d.name || d.title || t("Без имени")),
         username: e.username || null, group: d.isGroup });
     }
     return out;
@@ -299,28 +301,28 @@ class Telegram {
       this.entities.set(d.id.toString(), d.entity);
       if (d.id.toString() === chatId) return d.entity;
     }
-    throw new UserError("Чат не найден. Выбери его заново.");
+    throw new UserError(t("Чат не найден. Выбери его заново."));
   }
 
   // ---------- выгрузка ----------
   async sync(cfg) {
     this.cancel = false;
-    if (!cfg.chat_id) throw new UserError("Не выбран чат.");
-    if (!cfg.from) throw new UserError("Не выбрана дата, с которой читать.");
+    if (!cfg.chat_id) throw new UserError(t("Не выбран чат."));
+    if (!cfg.from) throw new UserError(t("Не выбрана дата, с которой читать."));
     let c = await this.getClient();
     let ok;
     try { ok = await withTimeout(c.checkAuthorization(), 30000); }
-    catch { await this.drop(); throw new UserError("Telegram не отвечает. Попробую снова при следующей проверке."); }
-    if (!ok) throw new UserError("Нет входа в Telegram — войди в разделе «Аккаунт».");
+    catch { await this.drop(); throw new UserError(t("Telegram не отвечает. Попробую снова при следующей проверке.")); }
+    if (!ok) { const err = new UserError(t("Нет входа в Telegram — войди в разделе «Аккаунт».")); err.authLost = true; throw err; }
 
     const fromDt = new Date(cfg.from);
     const outRoot = cfg.output_dir;
     fs.mkdirSync(outRoot, { recursive: true });
     const chatMd = path.join(outRoot, "chat.md");
-    const name = cfg.chat_name || "Заказчик";
+    const name = cfg.chat_name || t("Заказчик");
     let ent;
     try { ent = await withTimeout(this.entity(c, cfg.chat_id), 60000); }
-    catch (e) { if (e instanceof UserError) throw e; await this.drop(); throw new UserError("Telegram не отвечает. Попробую снова при следующей проверке."); }
+    catch (e) { if (e instanceof UserError) throw e; await this.drop(); throw new UserError(t("Telegram не отвечает. Попробую снова при следующей проверке.")); }
 
     const sig = { chat_id: cfg.chat_id, from: cfg.from, output_dir: cfg.output_dir };
     const save = () => store.saveState(cfg.chat_id, state);
@@ -332,17 +334,20 @@ class Telegram {
       if (resumed) {
         state = { ...sig, ...resumed };
         save();
-        log.info(`«${name}»: нашёл уже собранный chat.md (${resumed.count} сообщ.) — продолжаю с #${resumed.last_id}, заново не качаю`);
+        log.info(t("«{name}»: нашёл уже собранный chat.md ({n} сообщ.) — продолжаю с #{id}, заново не качаю", { name, n: resumed.count, id: resumed.last_id }));
       }
     }
     if (Object.keys(sig).some((k) => String(state[k] ?? "") !== String(sig[k])) || !fs.existsSync(chatMd)) {
-      log.info(`Собираю chat.md заново: «${name}», с ${dmyHM(fromDt)}`);
+      log.info(t("Собираю chat.md заново: «{name}», с {from}", { name, from: dmyHM(fromDt) }));
       state = { ...sig, last_id: 0, count: 0 };
-      const note = cfg.hide_secrets === false ? "" : " Пароли, ключи и номера карт заменены пометкой [🔒 скрыто: …] — если нужен доступ, попроси владельца переписки.";
-      fs.writeFileSync(chatMd, `# Переписка: ${name}\n\nСообщения с ${dmyHM(fromDt)}. Новые дописываются в конец, \`#N\` — номер сообщения в Telegram.${note}\n\n`, "utf8");
+      cfg = { ...cfg, md_lang: getLang() };
+      fs.writeFileSync(chatMd, fmt.header(cfg.md_lang, name, dmyHM(fromDt), cfg.hide_secrets !== false), "utf8");
       save();
     } else {
-      log.info(`Проверяю новые сообщения: «${name}»…`);
+      // дописываем на языке, которым файл начат
+      let head = ""; try { head = fs.readFileSync(chatMd, "utf8").slice(0, 300); } catch {}
+      cfg = { ...cfg, md_lang: fmt.mdLang(head) || "ru" };
+      log.info(t("Проверяю новые сообщения: «{name}»…", { name }));
     }
 
     // История идёт страницами по 100 сообщений, у каждой страницы своё ограничение по времени.
@@ -355,8 +360,8 @@ class Telegram {
         catch (e) {
           if (!isNet(e)) throw e;
           await this.drop();
-          if (attempt === 2) { save(); throw new UserError("Telegram не отвечает. Продолжу с этого места при следующей проверке."); }
-          log.warn("Связь с Telegram оборвалась — переподключаюсь…");
+          if (attempt === 2) { save(); throw new UserError(t("Telegram не отвечает. Продолжу с этого места при следующей проверке.")); }
+          log.warn(t("Связь с Telegram оборвалась — переподключаюсь…"));
           c = await this.getClient();
           this.entities.clear();
           ent = await withTimeout(this.entity(c, cfg.chat_id), 60000);
@@ -367,7 +372,7 @@ class Telegram {
     let n = 0, pages = 0;
     let opts = state.last_id ? { minId: state.last_id } : { offsetDate: Math.floor(fromDt.getTime() / 1000) };
     for (;;) {
-      if (this.cancel) { log.info("Остановлено. В следующий раз продолжу с этого места."); break; }
+      if (this.cancel) { log.info(t("Остановлено. В следующий раз продолжу с этого места.")); break; }
       const list = await fetchPage(opts);
       pages++;
       for (const m of list) {
@@ -382,7 +387,7 @@ class Telegram {
           if (e instanceof RetryLater || isNet(e)) {
             await this.drop();
             save();
-            throw new UserError(`Связь с Telegram оборвалась на сообщении #${m.id}. Продолжу с этого места при следующей проверке.`);
+            throw new UserError(t("Связь с Telegram оборвалась на сообщении #{id}. Продолжу с этого места при следующей проверке.", { id: m.id }));
           }
           throw e;
         }
@@ -395,16 +400,17 @@ class Telegram {
       }
       if (list.length < PAGE || this.cancel) break;
       opts = { minId: list[list.length - 1].id };
-      if (pages % 5 === 0) log.info(`«${name}»: загружено ${n} сообщений, продолжаю…`);
+      if (pages % 5 === 0) log.info(t("«{name}»: загружено {n} сообщений, продолжаю…", { name, n }));
     }
     state.last_sync = new Date().toISOString();
     save();
-    log.info(`«${name}»: готово, новых сообщений: ${n}`);
+    log.info(t("«{name}»: готово, новых сообщений: {n}", { name, n }));
     return n;
   }
 
   async render(m, otherName, outRoot, cfg) {
-    let author = m.out ? "Я" : otherName;
+    const L = cfg.md_lang || "ru";
+    let author = m.out ? tl(L, "Я") : otherName;
     if (!m.out && m.isGroup) {
       try {
         const s = await withTimeout(m.getSender(), 15000);
@@ -413,16 +419,16 @@ class Telegram {
     }
     const date = new Date(m.date * 1000);
     const parts = [`### #${m.id} · ${dmyHM(date)} · ${author}`];
-    if (m.fwdFrom) parts.push("_(пересланное)_");
-    if (m.replyToMsgId) parts.push(`↪ ответ на #${m.replyToMsgId}`);
+    if (m.fwdFrom) parts.push(tl(L, "_(пересланное)_"));
+    if (m.replyToMsgId) parts.push(tl(L, "↪ ответ на #{id}", { id: m.replyToMsgId }));
     if (m.message) parts.push(vault.clean(m.message, `#${m.id} · ${dmyHM(date)} · ${author}`, cfg));
     const kind = mediaKind(m);
     if (kind) {
       try { parts.push(...await this.media(m, kind, outRoot, cfg, date)); }
       catch (e) {
         if (e instanceof RetryLater || isNet(e)) throw e;
-        log.error(`Ошибка вложения в #${m.id}: ${e.message}`);
-        parts.push(`📎 вложение не скачалось: ${e.message}`);
+        log.error(t("Ошибка вложения в #{id}: {err}", { id: m.id, err: e.message }));
+        parts.push(tl(L, "📎 вложение не скачалось: {err}", { err: e.message }));
       }
     }
     return parts.join("\n") + "\n\n";
@@ -430,10 +436,11 @@ class Telegram {
 
   async media(m, kind, outRoot, cfg, date) {
     const f = m.file;
-    if (kind === "sticker") return [`[стикер ${(f && f.emoji) || ""}]`.replace(" ]", "]")];
+    const L = cfg.md_lang || "ru";
+    if (kind === "sticker") return [tl(L, "[стикер {e}]", { e: (f && f.emoji) || "" }).replace(" ]", "]")];
     if (kind === "gif") return ["[GIF]"];
     const sizeMb = Number((f && f.size && f.size.toString()) || 0) / 1048576;
-    if (sizeMb > cfg.max_file_mb) return [`📎 ${KIND_LABEL[kind]}: не скачан, ${sizeMb.toFixed(0)} МБ (лимит ${cfg.max_file_mb} МБ)`];
+    if (sizeMb > cfg.max_file_mb) return [tl(L, "📎 {kind}: не скачан, {mb} МБ (лимит {lim} МБ)", { kind: fmt.kindLabel(L, kind), mb: sizeMb.toFixed(0), lim: cfg.max_file_mb })];
 
     const mediaDir = path.join(outRoot, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
@@ -441,7 +448,7 @@ class Telegram {
     const fname = safeName((f && f.name) || `${kind}${ext}`);
     let target = path.join(mediaDir, `${fileStamp(date)}_${m.id}_${fname}`);
     if (fs.existsSync(target) && !sizeOk(target, sizeMb)) {
-      log.warn(`${path.basename(target)} недокачан — скачаю заново`);
+      log.warn(t("{file} недокачан — скачаю заново", { file: path.basename(target) }));
       fs.rmSync(target, { force: true });
     }
     if (!fs.existsSync(target)) {
@@ -450,7 +457,7 @@ class Telegram {
       if (found) target = found;
     }
     if (!fs.existsSync(target)) {
-      log.info(`Скачиваю ${path.basename(target)} (${sizeMb.toFixed(1)} МБ)…`);
+      log.info(t("Скачиваю {file} ({mb} МБ)…", { file: path.basename(target), mb: sizeMb.toFixed(1) }));
       const tmp = target + ".part";
       // Пишем сами и синхронно: GramJS со строковым путём возвращает управление раньше,
       // чем файл дописан на диск (поток закрывается без ожидания).
@@ -465,18 +472,18 @@ class Telegram {
       } catch (e) {
         writer.close();
         fs.rmSync(tmp, { force: true });
-        throw new RetryLater(e.message || "таймаут загрузки");
+        throw new RetryLater(e.message || t("таймаут загрузки"));
       }
       writer.close();
-      if (!written) { fs.rmSync(tmp, { force: true }); throw new Error("Telegram не отдал файл"); }
+      if (!written) { fs.rmSync(tmp, { force: true }); throw new Error(t("Telegram не отдал файл")); }
       fs.renameSync(tmp, target);
     }
     const duration = docDuration(m);
     const rel = path.relative(outRoot, target).split(path.sep).join("/");
-    const lines = [`📎 ${KIND_LABEL[kind]}${duration ? ` (${media.fmtTs(duration)})` : ""}: \`${rel}\``];
+    const lines = [`📎 ${fmt.kindLabel(L, kind)}${duration ? ` (${media.fmtTs(duration)})` : ""}: \`${rel}\``];
     if (kind === "file") {
       const hidden = vault.cleanFile(target, `#${m.id}`, cfg);
-      if (hidden) lines.push(`🔒 В файле скрыто: ${hidden.join(", ")} — оригинал есть только у владельца переписки`);
+      if (hidden) lines.push(tl(L, "🔒 В файле скрыто: {list} — оригинал есть только у владельца переписки", { list: hidden.join(", ") }));
     }
 
     if (kind === "video" || kind === "video_note") {
@@ -484,12 +491,12 @@ class Telegram {
       if (fr) {
         const cnt = fs.readdirSync(fr.dir).filter((x) => x.endsWith(".jpg")).length;
         const relDir = path.relative(outRoot, fr.dir).split(path.sep).join("/");
-        lines.push(`🖼 Кадры: \`${relDir}/\` (${cnt} шт., примерно каждые ${fr.interval.toFixed(1)} с)`);
+        lines.push(tl(L, "🖼 Кадры: `{dir}/` ({n} шт., примерно каждые {sec} с)", { dir: relDir, n: cnt, sec: fr.interval.toFixed(1) }));
       }
     }
     if (["video", "video_note", "voice", "audio"].includes(kind)) {
-      const text = await media.transcribe(target, cfg, `#${m.id} (расшифровка)`);
-      if (text) { lines.push("🗣 Расшифровка:"); for (const t of text.split("\n")) lines.push(`> ${t}`); }
+      const text = await media.transcribe(target, cfg, `#${m.id} (${t("расшифровка")})`);
+      if (text) { lines.push(tl(L, "🗣 Расшифровка:")); for (const t of text.split("\n")) lines.push(`> ${t}`); }
     }
     return lines;
   }
