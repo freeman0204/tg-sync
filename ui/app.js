@@ -192,9 +192,9 @@ const HANDLERS = {
     renderTabs(); renderSync(); renderFacts(); renderPulse(); renderStatus();
     if (preview) renderStream(true);
   },
-  synced({ n, stopped, chat_id, review }) {
+  synced({ n, stopped, chat_id, review, edited }) {
     S.lastError = null;
-    setLive(chat_id, stopped ? T("Остановлено — продолжу с того же места") : n ? (review ? T("Новых сообщений: {n} — ждут проверки", { n }) : T("Новых сообщений: {n}", { n })) : T("Новых сообщений нет"));
+    setLive(chat_id, (stopped ? T("Остановлено — продолжу с того же места") : n ? (review ? T("Новых сообщений: {n} — ждут проверки", { n }) : T("Новых сообщений: {n}", { n })) : T("Новых сообщений нет")) + (edited ? ` · ${T("обновлено изменённых: {n}", { n: edited })}` : ""));
     if (n && review && isHere(chat_id) && !$("#review").hidden) openReview();
   },
   sync_error({ error, name, chat_id }) {
@@ -390,7 +390,7 @@ function renderStream(animate = false) {
     if (m.date !== lastDay) { html += `<div class="day">${dayLabel(m.date)}</div>`; lastDay = m.date; }
     const fresh = animate && S.lastIds.size && !S.lastIds.has(m.id);
     const author = m.out ? T("Я") : m.author.replace(/^Заказчик \((.+)\)$/, "$1");
-    const tags = [m.fwd ? T("Переслано") : null, m.reply ? T("В ответ на #{id}", { id: m.reply }) : null].filter(Boolean).join(" · ");
+    const tags = [m.edited ? T("Изменено") : null, m.fwd ? T("Переслано") : null, m.reply ? T("В ответ на #{id}", { id: m.reply }) : null].filter(Boolean).join(" · ");
     html += `<div class="msg ${m.out ? "out" : "in"}${fresh ? " fresh" : ""}">`;
     html += `<div class="meta"><b>${esc(author)}</b>${m.time} · #${m.id}</div>`;
     if (m.text || tags) html += `<div class="bubble">${tags ? `<span class="tag">${esc(tags)}</span>` : ""}${secretPills(esc(m.text))}</div>`;

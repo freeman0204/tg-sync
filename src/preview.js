@@ -45,10 +45,11 @@ function readPreview(cfg, limit = 14) {
     } else if (cur) cur.lines.push(line);
   }
   return blocks.slice(-limit).map((b) => {
-    const text = []; const mediaList = []; let reply = null; let fwd = false; let last = null;
+    const text = []; const mediaList = []; let reply = null; let fwd = false; let edited = false; let last = null;
     for (const ln of b.lines) {
       if (/^↪ (?:ответ на|reply to) #/.test(ln)) reply = ln.split("#")[1];
       else if (ln === "_(пересланное)_" || ln === "_(forwarded)_") fwd = true;
+      else if (/^_\((?:изменено|edited) .*\)_$/.test(ln)) edited = true;
       else if (ln.startsWith("📎 ")) {
         const body = ln.slice(2).trim();
         const label = body.includes("`") ? body.slice(0, body.indexOf("`")).replace(/[:\s]+$/, "") : body;
@@ -76,7 +77,7 @@ function readPreview(cfg, limit = 14) {
       it.transcript = t.length > 220 ? t.slice(0, 220) + "…" : t;
     }
     const { lines, ...rest } = b;
-    return { ...rest, text: text.join("\n").trim(), media: mediaList, reply, fwd };
+    return { ...rest, text: text.join("\n").trim(), media: mediaList, reply, fwd, edited };
   });
 }
 

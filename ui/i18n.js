@@ -217,6 +217,13 @@
     "оригинал файла": "original file",
     "🔒 Скрыл в файле {file}: {list}": "🔒 Hid in file {file}: {list}",
 
+    // ----- изменённые сообщения -----
+    "_(изменено {t})_": "_(edited {t})_",
+    "Изменено": "Edited",
+    "обновлено изменённых: {n}": "edited messages updated: {n}",
+    "«{name}»: обновил изменённые сообщения: {n}": "“{name}”: updated edited messages: {n}",
+    "Не успел проверить изменённые сообщения — проверю в следующий раз": "Couldn't check edited messages — will check next time",
+
     // ----- проверка перед зеркалированием -----
     "Новых сообщений: {n} — ждут проверки": "New messages: {n} — waiting for review",
     "Ждут проверки": "Waiting for review",

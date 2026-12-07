@@ -156,7 +156,7 @@ function startSync(ids) {
         totalNew += n;
         const toReview = cfg.review_mode === true;
         if (n) parts.push(toReview ? t("{name}: {n} ждут проверки", { name: cfg.chat_name, n }) : `${cfg.chat_name}: ${n}`);
-        emit("synced", { n, review: toReview, pending: review.count(id), chat_id: id, name: cfg.chat_name });
+        emit("synced", { n, edited: tg.lastEdited || 0, review: toReview, pending: review.count(id), chat_id: id, name: cfg.chat_name });
       } catch (e) {
         const msg = friendlyError(e);
         S.errors[id] = msg;

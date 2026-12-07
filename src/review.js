@@ -29,7 +29,9 @@ const count = (chatId) => load(chatId).length;
 function add(chatId, msgId, block) {
   const list = load(chatId);
   const nl = block.indexOf("\n");
-  list.push({ id: msgId, head: block.slice(0, nl), body: block.slice(nl + 1).replace(/\s+$/, "") });
+  const item = { id: msgId, head: block.slice(0, nl), body: block.slice(nl + 1).replace(/\s+$/, "") };
+  const i = list.findIndex((x) => x.id === msgId);
+  if (i >= 0) list[i] = item; else list.push(item); // изменённое сообщение заменяет своё же в очереди
   save(chatId, list);
 }
 
@@ -69,7 +71,14 @@ function approve(cfg, ids, edits = {}) {
     }
     out += block;
   }
-  fs.appendFileSync(md, out, "utf8");
+  // изменённые сообщения, которые уже есть в chat.md, заменяются на месте; новые дописываются в конец
+  const { replaceBlock } = require("./tg");
+  let tail = "";
+  for (const blk of out.split(/(?=^### #)/m)) {
+    const id = (/^### #(\d+) · /.exec(blk) || [])[1];
+    if (!(id && replaceBlock(md, id, blk))) tail += blk;
+  }
+  if (tail) fs.appendFileSync(md, tail, "utf8");
   const st = store.loadState(cfg.chat_id);
   store.saveState(cfg.chat_id, { ...st, count: (st.count || 0) + take.length, last_sync: new Date().toISOString() });
   save(cfg.chat_id, list.filter((x) => !want.has(x.id)));

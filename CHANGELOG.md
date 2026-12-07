@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.2 — 2026-12-07
+
+- Fixed: when a message was edited in Telegram after it had been synced, chat.md kept the old text. Each sync now checks the last 200 messages for edits and rewrites them in place, marked `_(edited …)_`. In review mode the edited version goes to the review queue and replaces the old one when approved.
+
 ## 3.4.1 — 2026-12-04
 
 - Fixed: switching the interface language didn't apply until the app was restarted.

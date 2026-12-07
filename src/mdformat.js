@@ -29,7 +29,7 @@ const KIND = { video_note: "Кружок", video: "Видео", voice: "Голо
 const kindLabel = (L, kind) => tl(L, KIND[kind] || "Файл");
 
 // строки-разметка, которые не являются текстом сообщения (для перепроверки на пароли)
-const SPECIAL = /^(### #|📎 |🖼 |🗣|↪ (?:ответ на|reply to) #|_\((?:пересланное|forwarded)\)_|# (?:Переписка|Chat): |(?:Сообщения с|Messages since) )/;
+const SPECIAL = /^(### #|📎 |🖼 |🗣|↪ (?:ответ на|reply to) #|_\((?:пересланное|forwarded)\)_|_\((?:изменено|edited) |# (?:Переписка|Chat): |(?:Сообщения с|Messages since) )/;
 const ME = new Set(["Я", "Me"]);
 
 module.exports = { mdLang, isChatHead, mdFromDate, sinceLine, header, kindLabel, SPECIAL, ME };

@@ -117,6 +117,22 @@ const dmyHM = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYe
 const fileStamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
 const safeName = (s) => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 120);
 
+// Заменяет в chat.md блок сообщения #id (от его заголовка до следующего «### #» или конца файла).
+function replaceBlock(file, id, block) {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { return false; }
+  const head = `### #${id} · `;
+  const at = text.startsWith(head) ? 0 : text.indexOf("\n" + head) + 1;
+  if (at <= 0 && !text.startsWith(head)) return false;
+  const next = text.indexOf("\n### #", at + head.length);
+  const end = next === -1 ? text.length : next + 1;
+  const out = text.slice(0, at) + block + text.slice(end);
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, out, "utf8");
+  fs.renameSync(tmp, file);
+  return true;
+}
+
 class Telegram {
   constructor() {
     this.client = null;
@@ -395,6 +411,7 @@ class Telegram {
           }
           throw e;
         }
+        if (m.editDate && !m.editHide) (state.edits ||= {})[m.id] = m.editDate;
         if (reviewOn) review.add(cfg.chat_id, m.id, block);
         else {
           fs.appendFileSync(chatMd, block, "utf8");
@@ -409,10 +426,53 @@ class Telegram {
       opts = { minId: list[list.length - 1].id };
       if (pages % 5 === 0) log.info(t("«{name}»: загружено {n} сообщений, продолжаю…", { name, n }));
     }
+    // Изменённые сообщения: Telegram не присылает их как новые, поэтому смотрим последние
+    // EDIT_WINDOW сообщений и переписываем в chat.md те, что отредактированы после того, как мы их записали.
+    this.lastEdited = 0;
+    if (!this.cancel && state.last_id) {
+      try { this.lastEdited = await this.syncEdits(c, ent, cfg, state, name, outRoot, chatMd, fromDt, save); }
+      catch (e) {
+        if (e instanceof RetryLater || isNet(e)) { await this.drop(); log.warn(t("Не успел проверить изменённые сообщения — проверю в следующий раз")); }
+        else throw e;
+      }
+    }
     state.last_sync = new Date().toISOString();
     save();
     log.info(t("«{name}»: готово, новых сообщений: {n}", { name, n }));
     return n;
+  }
+
+  async syncEdits(c, ent, cfg, state, name, outRoot, chatMd, fromDt, save) {
+    const EDIT_WINDOW = 200;
+    const edits = (state.edits ||= {});
+    const recent = [];
+    let offsetId = 0;
+    while (recent.length < EDIT_WINDOW) {
+      const page = [...await withTimeout(c.getMessages(ent, { limit: 100, ...(offsetId ? { offsetId } : {}) }), 45000)];
+      if (!page.length) break;
+      recent.push(...page);
+      offsetId = page[page.length - 1].id;
+      if (page.length < 100) break;
+    }
+    const changed = recent.filter((m) => m.editDate && !m.editHide && m.className !== "MessageService"
+      && m.id <= state.last_id && m.date * 1000 >= fromDt.getTime() && (edits[m.id] || 0) < m.editDate);
+    if (!changed.length) return 0;
+    const reviewOn = cfg.review_mode === true;
+    let done = 0;
+    for (const m of changed.sort((a, b) => a.id - b.id)) {
+      if (this.cancel) break;
+      const block = await this.render(m, name, reviewOn ? review.stagingRoot(cfg.chat_id) : outRoot, cfg);
+      if (reviewOn) review.add(cfg.chat_id, m.id, block);
+      else if (!replaceBlock(chatMd, m.id, block)) { edits[m.id] = m.editDate; continue; } // сообщения нет в файле (пропущено)
+      edits[m.id] = m.editDate;
+      done++;
+      save();
+    }
+    // не держим в состоянии старые номера
+    const keep = new Set(recent.map((m) => String(m.id)));
+    for (const id of Object.keys(edits)) if (!keep.has(id)) delete edits[id];
+    if (done) log.info(t("«{name}»: обновил изменённые сообщения: {n}", { name, n: done }));
+    return done;
   }
 
   async render(m, otherName, outRoot, cfg) {
@@ -426,6 +486,7 @@ class Telegram {
     }
     const date = new Date(m.date * 1000);
     const parts = [`### #${m.id} · ${dmyHM(date)} · ${author}`];
+    if (m.editDate && !m.editHide) parts.push(tl(L, "_(изменено {t})_", { t: dmyHM(new Date(m.editDate * 1000)) }));
     if (m.fwdFrom) parts.push(tl(L, "_(пересланное)_"));
     if (m.replyToMsgId) parts.push(tl(L, "↪ ответ на #{id}", { id: m.replyToMsgId }));
     if (m.message) parts.push(vault.clean(m.message, `#${m.id} · ${dmyHM(date)} · ${author}`, cfg));
@@ -511,4 +572,4 @@ class Telegram {
   }
 }
 
-module.exports = { Telegram, UserError, RetryLater, friendlyError, withTimeout, isNet, dmyHM, docDuration };
+module.exports = { replaceBlock, Telegram, UserError, RetryLater, friendlyError, withTimeout, isNet, dmyHM, docDuration };

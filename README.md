@@ -28,7 +28,7 @@ TG Sync sits in the Windows tray and keeps a plain-Markdown copy of the chats yo
 ## Features
 
 - **Pick chats, not your whole account.** Each chat gets its own tab, folder and start date. Sync from "today", "last week" or the very first message.
-- **One readable file per chat.** Everything lands in `chat.md` with message numbers, replies and links to attachments. New messages are appended, nothing is rewritten.
+- **One readable file per chat.** Everything lands in `chat.md` with message numbers, replies and links to attachments. New messages are appended; if someone edits a message later, its text is updated in place and marked as edited.
 - **Voice and video, transcribed locally.** Speech is turned into text with [whisper.cpp](https://github.com/ggerganov/whisper.cpp) on your own machine, with GPU acceleration (Vulkan) and automatic CPU fallback. 25 languages to pick from, or auto-detect.
 - **Videos become frames.** ffmpeg pulls a frame every few seconds, so the assistant can actually see what the client is pointing at.
 - **Secrets stay out.** Passwords, API keys, tokens and card numbers are replaced with `🔒 hidden` markers in messages, transcripts and text files. Originals are kept only in the app's private folder.
